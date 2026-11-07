@@ -475,9 +475,9 @@ def test_changelog_preview_is_manual_and_leaves_result_unstaged(release_repo: Pa
     git(repo, "switch", "-c", "feature/changelog")
     commit(repo, "feat: historical change")
     install_changelog_hook(repo)
-    command(repo, sys.executable, "-m", "pre_commit", "run", "--all-files")
+    command(repo, "prek", "run", "--all-files")
     assert not (repo / "CHANGELOG.md").exists()
-    preview = (sys.executable, "-m", "pre_commit", "run", "changelog", "--hook-stage", "manual")
+    preview = ("prek", "run", "changelog", "--hook-stage", "manual")
     result = command(repo, *preview, "--all-files", check=False)
     assert result.returncode == 1
     changelog = (repo / "CHANGELOG.md").read_text()
@@ -507,7 +507,7 @@ def test_changelog_hook_preserves_release_and_tag_retry(release_repo: Path) -> N
     assert "finalized release entry" in changelog.casefold()
     assert "Unreleased" not in changelog
     # Explicit changelog previews during recovery must preserve the prepared section.
-    preview = (sys.executable, "-m", "pre_commit", "run", "changelog", "--hook-stage", "manual")
+    preview = ("prek", "run", "changelog", "--hook-stage", "manual")
     command(repo, *preview, "--all-files")
     assert (repo / "CHANGELOG.md").read_text() == changelog
     hook.unlink()
