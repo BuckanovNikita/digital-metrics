@@ -122,9 +122,7 @@ def is_real_score_scalar(value: object) -> bool:
 
 def prediction_confidence(scores: pd.Series) -> npt.NDArray[np.float32]:
     """Convert observed rows to float32 probabilities in their original order."""
-    message = (
-        "Predictions confidence must be numeric and finite in [0, 1] after float32 conversion."
-    )
+    message = "Predictions confidence must be numeric and finite in [0, 1] after float32 conversion."
     values = scores.to_numpy()
     if scores.dtype.kind in "cmMV" or values.dtype.kind in "cmMV":
         raise ValueError(message)
@@ -151,9 +149,7 @@ def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
     validated_prediction_scores(preds_df, gt_df)
 
 
-def validated_prediction_scores(
-    preds_df: pd.DataFrame, gt_df: pd.DataFrame
-) -> npt.NDArray[np.float32]:
+def validated_prediction_scores(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> npt.NDArray[np.float32]:
     """Validate the prediction and ground-truth DataFrames before scoring.
 
     Args:

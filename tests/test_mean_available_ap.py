@@ -27,10 +27,7 @@ def test_available_ap_uses_native_python_sum_in_selection_order() -> None:
 
 def test_tracking_ap_retains_its_class_table_and_mean() -> None:
     values = [1.0, 2.0**-54, 2.0**-54, 2.0**-54]
-    metrics = {
-        str(i): Metrics(tp=1, fp=0, fn=0, confidence=0.5, ap50_95=value)
-        for i, value in enumerate(values)
-    }
+    metrics = {str(i): Metrics(tp=1, fp=0, fn=0, confidence=0.5, ap50_95=value) for i, value in enumerate(values)}
     frame, means = summarize_metrics(metrics)
     assert frame["ap50_95"].to_dict() == dict(zip(metrics, values, strict=True))
     assert means["mean_ap50_95"] == 0.25
