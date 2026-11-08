@@ -36,7 +36,9 @@ Never use `pip` directly. Always use `uv`. Develop optional backends with `uv sy
 
 ## Checks
 
-Run `uv run --locked --no-sync prek run --all-files`; `.pre-commit-config.yaml` owns the verification tool inventory.
+After the final task commit, run `uv run --locked --no-sync prek run --all-files` with `SKIP` unset.
+`.pre-commit-config.yaml` owns the tool inventory; [contributor verification](docs/local-release.md#contributor-verification)
+permits coherent split commits and targeted intermediate skips.
 
 Recommended, not hooked (formatting and coverage are not enforced; the repo has no CI):
 
