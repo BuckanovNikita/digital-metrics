@@ -97,16 +97,10 @@ uv run mypy src/
 uv run pytest --cov=src/digital_metrics tests/
 ```
 
-## Local releases
+## Releases
 
-Install the local checks and automatic release hooks after `uv sync --locked --dev`:
+After changes reach `main`, GitHub Actions reads the Conventional Commits and
+updates the package version, the root entry in `uv.lock` and the changelog when
+a bump is due. It pushes the release commit and its annotated `vX.Y.Z` tag together.
 
-```bash
-uv run --locked --no-sync python scripts/local_release.py --install-hooks
-```
-
-Commits on `main` use Conventional Commits to update the version, lockfile and
-changelog, then create a checked release commit and an annotated local tag.
-For a manual release, run `uv run --locked --no-sync python scripts/local_release.py`.
-See [local release instructions](docs/local-release.md) for version rules, changelog
-updates and recovery. All release operations are local.
+See the [release guide](docs/local-release.md) for bump rules and local rehearsal.

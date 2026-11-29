@@ -40,16 +40,17 @@ Never use `pip` directly. Always use `uv`.
 
 ## Versioning
 
-Local releases use Python Semantic Release and Conventional Commits on `main`.
+GitHub Actions runs Python Semantic Release on pushes to `main`.
 `fix:` / `perf:` bump PATCH; `feat:` bumps MINOR. Breaking changes (`!` or
 `BREAKING CHANGE:`) bump MINOR while the package is below 1.0. Other commit
-categories do not trigger releases by themselves. Install the local hooks with
+categories do not trigger releases by themselves. For a rehearsal in a disposable
+clone, install the optional local hooks with
 `uv run --locked --no-sync python scripts/local_release.py --install-hooks`.
 
 The release helper updates `pyproject.toml`, the project's version in `uv.lock`
-and `CHANGELOG.md`, runs the configured checks, commits the metadata and creates
-an annotated `vX.Y.Z` tag. It never pushes, publishes or builds artifacts.
-See [local release instructions](docs/local-release.md) for manual invocation,
+and `CHANGELOG.md`, commits the metadata and creates an annotated `vX.Y.Z` tag.
+The workflow pushes the commit and tag atomically with the repository token.
+See [release instructions](docs/local-release.md) for manual invocation,
 changelog regeneration and recovery. Preserve `docs/changelog-history.md`, the
 curated changelog through 0.5.3; newer entries are generated automatically.
 

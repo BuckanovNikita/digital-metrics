@@ -1,0 +1,40 @@
+name: Semantic release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.32'
+          python-version: '3.12'
+          enable-cache: false
+      - name: Install locked development tools
+        run: uv sync --locked --dev --no-install-project
+      - name: Prepare and push the release commit and tag
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          source_commit=$(git rev-parse HEAD)
+          uv run --frozen --no-sync python scripts/local_release.py
+          if [[ $(git rev-parse HEAD) != "$source_commit" ]]; then
+            tag=$(git describe --exact-match --match 'v[0-9]*' HEAD)
+            git push --atomic --no-follow-tags origin HEAD:refs/heads/main "refs/tags/$tag:refs/tags/$tag"
+          fi
