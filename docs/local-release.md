@@ -1,18 +1,27 @@
-# Local semantic releases
+# Semantic releases
 
-Python Semantic Release analyzes Conventional Commits on `main`. The local
-release helper follows the parent project's workflow, using this repository's
-checks. No remote operations, CI/CD, package builds or publishing are involved.
+A push to `main` triggers this repository's GitHub Actions release workflow.
+Each job checks out the current tip with its full history. Python Semantic
+Release selects the next version from Conventional Commits since the last
+reachable release tag. If a bump is due, the workflow pushes the metadata
+commit and its annotated tag together in one atomic Git operation. If another
+push advances `main`, Git rejects the stale update and the next job processes
+the latest tip.
 
-## Setup and commands
+The workflow uses the repository's `GITHUB_TOKEN` with `contents: write`.
+Protected branch or tag rules must permit the release identity to push both
+refs. A failed job can be rerun from the Actions tab. Packages installed by Git
+URL can select the published tag.
+
+## Optional local rehearsal
 
 ```bash
 uv sync --locked --dev
 uv run --locked --no-sync python scripts/local_release.py --install-hooks
 ```
 
-Installation enables `pre-commit` checks and a `post-commit` release hook. It
-does not create a release and refuses to overwrite a foreign `post-commit` hook.
+In a disposable clone, installation enables `pre-commit` checks and a
+`post-commit` release hook. It refuses to overwrite a foreign `post-commit` hook.
 Hooks are local to the clone and must be installed in each checkout.
 
 ```bash
@@ -31,12 +40,14 @@ the helper never fetches missing history. The migration baseline `v0.5.3`
 identifies the existing 0.5.3 version commit, not the new tooling commit.
 
 The helper updates only `pyproject.toml`, the root package version in `uv.lock`,
-and `CHANGELOG.md`. It verifies that dependency versions and sources did not
-change, then creates `chore(release): X.Y.Z` through the normal checks and an
-annotated `vX.Y.Z` tag. The release hook prevents recursion; checks remain enabled.
+and `CHANGELOG.md`. It edits the root version without resolving dependencies,
+checks lockfile freshness and verifies that dependency versions and sources are
+unchanged. It then creates `chore(release): X.Y.Z` and an annotated `vX.Y.Z`
+tag. Installed local hooks run on the release commit and prevent recursion.
+Keep rehearsal commits and tags in the disposable clone.
 
 Releases skip other branches, detached HEAD, and active Git history operations.
-Automatic releases also skip amend, cherry-pick, revert and rebase commits.
+Automatic local hooks also skip amend, cherry-pick, revert and rebase commits.
 Dirty tracked files or staged changes defer the release without discarding them.
 Unrelated untracked files are retained and excluded from the release commit.
 
@@ -56,7 +67,7 @@ refresh. `--changelog` returns 1 when it updates the file or encounters an error
 and 0 when unchanged. Refresh works on named feature branches and skips detached
 HEAD. During an unfinished release it preserves the prepared notes for recovery.
 
-## Recovery
+## Local recovery
 
 A post-commit failure retains the original commit; Git may still report that
 commit as successful. Read the hook's output. If release checks fail, inspect

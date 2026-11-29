@@ -281,7 +281,18 @@ def refresh_changelog(root: Path) -> bool:
 
 def prepare_commit(root: Path, attempt: Attempt) -> Attempt:
     semantic_release(root)
-    run(root, "uv", "lock", "--offline")
+    # uv's lock writer can re-resolve every supported platform after a version bump.
+    # Edit its canonical root record, then check freshness without resolving.
+    name = tomllib.loads((root / "pyproject.toml").read_text())["project"]["name"]
+    lock = root / "uv.lock"
+    pattern = rf'(?m)^(\[\[package\]\]\nname = "{re.escape(name)}"\nversion = ")[^"]+("$)'
+    updated, count = re.subn(
+        pattern, lambda match: f"{match[1]}{attempt.version}{match[2]}", lock.read_text()
+    )
+    if count != 1:
+        raise ReleaseError("Expected exactly one root package version in uv.lock.")
+    lock.write_text(updated)
+    run(root, "uv", "lock", "--check", "--offline")
     validate_metadata(root, attempt)
     paths = git(root, "diff", "HEAD", "--name-only").splitlines()
     if not git(root, "ls-files", "--", "CHANGELOG.md"):
