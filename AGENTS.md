@@ -109,21 +109,17 @@ uv build                                                        # wheel/sdist (r
 
 ## Release and delivery
 
-- Work items live in Linear: team `SIP`, project `digital-metrics`. Cite issues as `SIP-NN` only in
-  GitHub and committed files (the repo is public); never paste Linear URLs or issue text there.
+- Work items live in GitHub Issues in `BuckanovNikita/digital-metrics`; search open and closed issues before creating one. This repository and its issues are public. Imported records retain `SIP-NN` for historical search; use GitHub issue numbers and URLs for new references. Review formerly private Linear content before posting it.
 - One task branch and one PR per cohesive change; name the issue in the branch and PR title. The PR
-  title is a Conventional Commit subject, e.g. `feat(scope): add X (SIP-NN)`.
+  title is a Conventional Commit subject, e.g. `feat(scope): add X (#123)`.
 - Open PRs against this fork, never the upstream parent:
   `gh pr create --repo BuckanovNikita/digital-metrics --base main`.
 - Agents push task branches and open PRs; humans merge. Never push `main` or merge into it locally.
-- Move the Linear issue to In Progress when starting and In Review when the checks pass; record the
-  checks actually run. Done only after the PR is merged and acceptance criteria hold.
-- Labels (reuse the existing ones, never create lowercase duplicates): one readiness label
-  (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` = state Canceled)
-  and one category label (`Bug`, `Feature`, `Improvement`) per issue.
-- Put the PR link in the Linear issue; list every included `SIP-NN` in the PR description.
-- Start dependent work only when its prerequisite is verified on its base branch. An In Review issue
-  whose PR is merged moves to Done after its acceptance criteria are checked.
+- Apply exactly one open stage: `stage: Triage`, `stage: Backlog`, `stage: Todo`, `stage: In Progress`, or `stage: In Review`. Set `stage: In Progress` when starting and `stage: In Review` when the checks pass; record the
+  checks actually run. Close as completed only after the PR is merged and acceptance criteria hold.
+- Triage roles map to stage labels: `needs-triage` → `stage: Triage`, `needs-info` → `stage: Backlog`, `ready-for-agent` → `stage: Todo`, and `ready-for-human` → `stage: Triage` plus the `ready-for-human` label. `wontfix` closes as not planned with the `wontfix` label. Apply exactly one stage label to an open issue and one category label (`bug` or `enhancement`).
+- Link the PR from the GitHub issue; list every included GitHub issue in the PR description. Use `Closes #123` when the PR completes a local issue.
+- Use native GitHub blocked-by and parent/sub-issue links where available, or qualified issue URLs as a fallback. Start dependent work only when its prerequisite is verified on its base branch. An issue with `stage: In Review` whose PR is merged closes as completed after its acceptance criteria are checked.
 - Local releases are explicit: `uv run --locked --no-sync python scripts/local_release.py` on `main`
   (Python Semantic Release; `fix:`/`perf:` patch, `feat:` minor, breaking changes minor below 1.0).
   It edits only `pyproject.toml`, the root version in `uv.lock` and `CHANGELOG.md`, commits
