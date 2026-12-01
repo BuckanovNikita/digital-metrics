@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-main
+  # Keep unmerged PR closures out of the pending release queue.
+  group: ${{ github.event.pull_request.merged && 'release-main' || format('release-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

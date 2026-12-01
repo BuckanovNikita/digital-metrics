@@ -362,9 +362,7 @@ def main() -> int:
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
         if args.changelog:
             if refresh_changelog(root):
-                logger.info(
-                    "Changelog updated. Review and stage CHANGELOG.md, then retry the commit."
-                )
+                logger.info("Changelog preview updated. Review the changes in CHANGELOG.md.")
                 return 1
         elif args.install_hooks:
             install_hooks(root)
