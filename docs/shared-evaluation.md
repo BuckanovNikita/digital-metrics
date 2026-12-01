@@ -252,3 +252,29 @@ tables and methodology.
 - `render_evaluation(..., display_labels={"001": "Valve"})` draws literal
   plot-axis labels before saving. Unmapped classes retain their scientific
   names. The returned dashboard frames retain their original class keys.
+
+### Mean AP over selected observations
+
+Pass one AP value per selected class occurrence, using the same AP definition for
+every value. This example selects AP50–95 from a persisted report.
+
+```python
+from digital_metrics import mean_available_ap
+
+ap50_95 = {"dent": 0.75, "crack": 0.0, "stain": None}
+classes = ["crack", "dent", "unknown", "stain", "crack"]
+assert mean_available_ap(ap50_95.get(name) for name in classes) == 0.25
+assert mean_available_ap([None]) is None
+```
+
+The caller selects the classes in order and decides whether a view has a
+persisted AP population. Each repeated observation counts again. Zero is an
+observed AP. Missing keys in the example yield `None`. The reducer skips
+`None` and the NaN used by legacy `Metrics`. An empty available population
+returns `None`.
+
+For exact replay the reducer uses the running Python's built-in `sum` divided
+by the number of available values. For `[1.0, 2**-54, 2**-54, 2**-54]` this
+gives `0.25` on CPython 3.11 and `0.25000000000000006` on CPython 3.12.
+The tracking API `summarize_metrics` uses NumPy's `nanmean` for its AP headline
+and returns `0.25` for these four observations on both versions.

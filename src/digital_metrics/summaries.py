@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from math import isnan
 from numbers import Integral
 from typing import Literal
 
@@ -10,6 +11,12 @@ import pandas as pd
 from .protocol import ClassCounts
 from .scoring import PRObservation
 from .types import PredictMatch
+
+
+def mean_available_ap(values: Iterable[float | None]) -> float | None:
+    """Average selected AP values in order with Python's sum, skipping None and NaN."""
+    available = [value for value in values if value is not None and not isnan(value)]
+    return sum(available) / len(available) if available else None
 
 
 @dataclass(frozen=True)
