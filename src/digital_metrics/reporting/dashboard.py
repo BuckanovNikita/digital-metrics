@@ -194,6 +194,7 @@ def _confidence_interval_figure(
     metric: str,
     confidence_level: float,
     figsize: tuple[int, int],
+    display_labels: Mapping[str, str] | None = None,
 ) -> tuple[Figure | None, Axes | None]:
     calculate_confidence_interval(0, 0, confidence_level=confidence_level)
     if metric not in ("precision", "recall", "perebrak", "nedobrak"):
@@ -229,7 +230,15 @@ def _confidence_interval_figure(
 
     ax.bar(x_pos, means, yerr=[lowers, uppers], align="center", ecolor="black", capsize=5)
     ax.set_xticks(x_pos)
-    ax.set_xticklabels(class_names, rotation=45, ha="right")
+    if display_labels:
+        ax.set_xticklabels(
+            [display_labels.get(name, name) for name in class_names],
+            rotation=45,
+            ha="right",
+            parse_math=False,
+        )
+    else:
+        ax.set_xticklabels(class_names, rotation=45, ha="right")
     ax.set_ylabel(f"{metric.upper()} Score")
     ax.set_xlabel("Class")
     title = f"{int(confidence_level * 100)}% Confidence Intervals for {metric.upper()} by Class"
@@ -274,6 +283,7 @@ def render_evaluation(
     save_confusion_matrix: bool = True,
     artifact_paths: Mapping[str, Path] | None = None,
     caption: str | None = None,
+    display_labels: Mapping[str, str] | None = None,
 ) -> RenderedEvaluation:
     """Render explicit artifacts, saving each plot once after caption annotation.
 
@@ -310,7 +320,7 @@ def render_evaluation(
     dashboard, dtrk = _dashboard_frames(metrics, split_df)
     plots: dict[str, RenderedPlot] = {}
     for metric in ("recall", "precision", "perebrak", "nedobrak") if metrics else ():
-        figure, axes = _confidence_interval_figure(metrics, metric, 0.95, (12, 8))
+        figure, axes = _confidence_interval_figure(metrics, metric, 0.95, (12, 8), display_labels)
         assert figure is not None and axes is not None
         destination = destinations[metric]
         try:
