@@ -121,10 +121,12 @@ def _object_confidence(
     return float(value)
 
 
-def numeric_confidence(scores: pd.Series, *, prepare: bool = False) -> pd.Series:
+def numeric_confidence(
+    scores: pd.Series, *, prepare: bool = False, preserve_dtype: bool = False
+) -> pd.Series:
     """Parse decision keys, retaining the score dtype used for legacy AP ties."""
     dtype = scores.dtype
-    if dtype.kind == "f" or (dtype.kind in "biu" and not prepare):
+    if dtype.kind == "f" or (dtype.kind in "biu" and (not prepare or preserve_dtype)):
         return scores
     if dtype.kind == "O" and not isinstance(dtype, pd.StringDtype) and not scores.empty:
         # NumPy narrow scalars also use their precision for threshold
@@ -138,11 +140,18 @@ def numeric_confidence(scores: pd.Series, *, prepare: bool = False) -> pd.Series
         ]
         # Prepared built-in scores historically use float64. Inspect the source scalars
         # before parsing: typed numeric objects need the object-column AP tie order.
-        as_float = prepare and all(isinstance(value, (str, int, float)) for value in scores)
+        as_float = (
+            prepare
+            and not preserve_dtype
+            and all(isinstance(value, (str, int, float)) for value in scores)
+        )
         return pd.Series(
             keys, index=scores.index, dtype=float if as_float else object, name=scores.name
         )
-    return scores.astype(float)
+    numeric = scores.astype(float)
+    if preserve_dtype and pd.api.types.is_string_dtype(scores):
+        return numeric.astype(object)
+    return numeric
 
 
 def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:

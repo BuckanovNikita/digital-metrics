@@ -156,13 +156,30 @@ native preprocessor. Numeric strings such as `8e-1` and `0.9_5` are parsed as
 Python floats. Decimal, Fraction and extended-precision floating scores retain
 their precision for preprocessing thresholds, NMS priority and AP ranking.
 Preprocessing compares floating columns (including nullable floats) in their
-supplied dtype, so the representable float32 value for 0.7 passes a Python
-threshold of 0.7. In an object column mixing NumPy integers with numeric text,
+supplied dtype. At a Python threshold of 0.7, NumPy float32 and pandas
+nullable Float32 admit their stored nominal value. Arrow float32 uses its
+own scalar comparison and admits the next higher value in this example. In an object column mixing NumPy integers with numeric text,
 AP retains the pandas object-column ordering among tied scores. Equal NMS scores keep input order. When a disjoint FP just
 below 0.5 precedes a TP just above 0.5, the TP ranks first even if both scores
 display as 0.5 in the PR samples. Match records, calibration and PR sample scores use
 their established float representation. Source rows retain the supplied score
 objects and spellings.
+
+Equal AP scores can have different ranks under pandas object, NumPy and Arrow
+sorting. The default `confidence_representation="normalized"` retains the
+prepared AP route's float64 sorting for ordinary object scores, numeric text
+and Arrow numeric columns. Direct `compute_map` and `build_pr_observations`
+retain the original pandas text order inside a numeric tie. When text spellings
+have different numeric values, the larger value ranks first.
+
+Use `prepare_evaluation(..., confidence_representation="source")` when the
+caller's published AP uses the source numeric representation. This preserves
+NumPy, nullable and Arrow numeric columns and parses textual scores into an
+object column of numbers. Pass the resulting `ap_predictions` to
+`evaluate_fixed` or `build_pr_observations`. For example, an Arrow float64
+column with tied scores then uses Arrow's ordering, while a string object
+column uses pandas' numeric object ordering. Both options retain source row
+IDs and raw spellings in the evidence.
 
 `reason_counts` counts excluded source occurrences. Geometry
 reasons, in priority order, are `invalid_geometry:missing`,

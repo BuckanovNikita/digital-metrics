@@ -239,7 +239,14 @@ def _compute_map_with_observations(
             # No GT for this class → AP stays NaN at every threshold (pre-filled).
             continue
 
-        pred_c = pred_c.sort_values(by="confidence", ascending=False, key=numeric_confidence)
+        # For text scores, retain the public API's original ordering within a
+        # numeric tie, including ties written using different spellings.
+        text_scores = pd.api.types.is_string_dtype(pred_c["confidence"])
+        if text_scores:
+            pred_c = pred_c.sort_values("confidence", ascending=False)
+        pred_c = pred_c.assign(confidence=numeric_confidence(pred_c["confidence"])).sort_values(
+            "confidence", ascending=False, kind="stable" if text_scores else "quicksort"
+        )
         pred_boxes = pred_c[[x1, y1, x2, y2]].values.astype(np.float32)
         pred_img_ids = pred_c["image_name"].values
 

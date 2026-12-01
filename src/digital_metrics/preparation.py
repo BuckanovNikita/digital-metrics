@@ -109,13 +109,20 @@ def prepare_evaluation(
     conf_threshold: float | None = None,
     nms_containment_threshold: float | None = None,
     nms_iou_threshold: float | None = None,
+    confidence_representation: Literal["normalized", "source"] = "normalized",
 ) -> PreparedEvaluation:
     """Prepare an explicit image population and preserve each source occurrence.
 
     When supplied, 'split' selects GT rows within the scope (e.g. validation
     replay). Training and other named splits may reuse images; validation and
     test ownership must be disjoint when the input supplies both split labels.
+    Use confidence_representation="source" to keep the source numeric dtype for
+    ranking, with text parsed into an object column of numeric scalars.
     """
+    validate_option(
+        "confidence_representation", confidence_representation, ("normalized", "source")
+    )
+    preserve_dtype = confidence_representation == "source"
     src_gt = assign_source_ids(ground_truth, row_type="ground_truth")
     src_preds = assign_source_ids(predictions, row_type="prediction")
     src_gt, src_preds, scope = normalize_image_ids(
@@ -132,7 +139,9 @@ def prepare_evaluation(
     src_preds = src_preds.reset_index(drop=True)
     numeric, excluded_preds = _prediction_geometry(src_preds)
     validate_dataframes(numeric, src_gt)
-    numeric["confidence"] = numeric_confidence(numeric["confidence"], prepare=True)
+    numeric["confidence"] = numeric_confidence(
+        numeric["confidence"], prepare=True, preserve_dtype=preserve_dtype
+    )
     ap_preds = numeric[~numeric["source_row_id"].isin(excluded_preds)].copy()
     processor = PredictionPreprocessor(
         conf_threshold=conf_threshold,
@@ -144,6 +153,12 @@ def prepare_evaluation(
         ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
     ]:
         excluded_preds[source_id] = "prediction_preprocessing"
+
+    ap_dtype = ap_preds["confidence"].dtype
+    if not preserve_dtype and isinstance(ap_dtype, pd.ArrowDtype) and ap_dtype.kind == "f":
+        # The released prepared AP route sorted Arrow floats as NumPy float64.
+        # Convert after preprocessing so narrow thresholds retain their source precision.
+        ap_preds["confidence"] = ap_preds["confidence"].astype(float)
 
     # Matching indices identify rows of the full prepared prediction table.
     # Select a split after preprocessing so replaying a split can join those IDs.

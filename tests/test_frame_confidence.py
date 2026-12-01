@@ -186,6 +186,60 @@ def test_prepared_mixed_numpy_integer_scores_keep_direct_ap_tie_order():
     assert actual.ap50 == direct.ap50 == 1 / rank
 
 
+def _tied_text_population(dtype, *, identical_spellings=True):
+    truth, pair = populations([0.0, 1.0])
+    scores = ["0.5", "0.75", "1", "1" if identical_spellings else "1.0", "0.5"] * 8
+    preds = pd.concat([pair.iloc[[0]]] * len(scores), ignore_index=True)
+    preds["source_row_id"] = [f"pred-{i}" for i in preds.index]
+    preds["confidence"] = pd.Series(scores, dtype=dtype)
+    preds.loc[2, BOX] = [10, 10, 20, 20]
+    return truth, preds
+
+
+@pytest.mark.parametrize("dtype", [object, "string[python]", "string[pyarrow]"])
+@pytest.mark.parametrize("identical_spellings", [True, False])
+def test_compute_map_retains_released_text_ties(dtype, identical_spellings):
+    from digital_metrics.scoring import compute_map
+
+    if dtype == "string[pyarrow]":
+        pytest.importorskip("pyarrow")
+    truth, preds = _tied_text_population(dtype, identical_spellings=identical_spellings)
+    metrics = {"target": dm.Metrics()}
+    compute_map(truth, preds, metrics, split_image_names=["sample"], strategy="iou_prior")
+    rank = preds.confidence.sort_values(ascending=False).index.tolist().index(2) + 1
+    assert metrics["target"].ap50 == float(np.float32(1 / rank))
+    (curve,) = dm.build_pr_observations(
+        truth, preds, classes=["target"], image_names=["sample"], ap_method="continuous"
+    )
+    assert curve.tp.index(1) + 1 == rank
+
+
+@pytest.mark.parametrize(
+    "dtype", [object, "string[python]", "string[pyarrow]", "float64[pyarrow]", "int64[pyarrow]"]
+)
+def test_prepared_ap_representation_preserves_default_and_allows_source_keys(dtype):
+    if "pyarrow" in str(dtype):
+        pytest.importorskip("pyarrow")
+    truth, preds = _tied_text_population(object, identical_spellings=False)
+    text = dtype is object or str(dtype).startswith("string")
+    if text:
+        preds["confidence"] = preds.confidence.astype(dtype)
+        keys = preds.confidence.astype(float).astype(object)
+    else:
+        values = [0, 0, 1, 1, 0] if dtype == "int64[pyarrow]" else [0.5, 0.75, 1, 1, 0.5]
+        keys = preds["confidence"] = pd.Series(values * 8, dtype=dtype)
+    for options, expected in (
+        ({}, keys.astype(float)),
+        ({"confidence_representation": "source"}, keys),
+    ):
+        prepared = dm.prepare_evaluation(truth, preds, images=["sample"], **options)
+        (curve,) = score(prepared, 0).pr_curves
+        rank = expected.sort_values(ascending=False).index.tolist().index(2) + 1
+        assert curve.tp.index(1) + 1 == rank
+        assert curve.ap50 == 1 / rank
+        pd.testing.assert_series_equal(prepared.source_predictions.confidence, preds.confidence)
+
+
 def test_categorical_exact_scores_rank_by_value():
     truth, preds = populations(pd.Categorical([Decimal(LOW), Decimal(HIGH)]))
     prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=0.5)
