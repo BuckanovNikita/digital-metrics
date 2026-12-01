@@ -628,3 +628,36 @@ def test_sparse_ap_retains_the_released_permutation_within_numeric_ties(kind):
         rank = expected.sort_values(ascending=False).index.tolist().index(2) + 1
         assert curve.tp.index(1) + 1 == rank
         assert curve.ap50 == float(np.float32(1 / rank))
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).nmant <= 52, reason="platform has binary64 long double")
+@pytest.mark.parametrize("fill", ["missing", "low", "high"])
+def test_normalized_sparse_extended_scores_rank_before_rounding(fill):
+    low = np.longdouble(0.5)
+    high = np.nextafter(low, np.longdouble(1))
+    values = np.array([low, high], dtype=np.longdouble)
+    fill_value = {"missing": np.nan, "low": low, "high": high}[fill]
+    scores = pd.Series(values, dtype=pd.SparseDtype(np.longdouble, fill_value))
+    truth, preds = populations(scores)
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
+    (curve,) = score(prepared, 0).pr_curves
+    assert (curve.confidence, curve.tp, curve.fp, curve.ap50) == ([0.5, 0.5], [1, 1], [0, 1], 1.0)
+
+
+@pytest.mark.parametrize("exact", [Decimal, Fraction])
+def test_default_preparation_retains_float64_ap_order_for_exact_ties(exact):
+    truth, pair = populations([0.5, 0.75])
+    preds = pair.iloc[[0, 0, 0, 1]].reset_index(drop=True).drop(columns="source_row_id")
+    preds["confidence"] = [exact(v) for v in ("0.5", "0.5", "0.75", "0.75")]
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
+    (curve,) = score(prepared, 0).pr_curves
+    rounded = preds.assign(confidence=preds.confidence.astype(float))
+    (released_order,) = dm.build_pr_observations(
+        truth,
+        rounded,
+        classes=["target"],
+        image_names=["sample"],
+        matching_strategy="iou_prior",
+        ap_method="continuous",
+    )
+    assert curve == released_order

@@ -168,8 +168,9 @@ objects and spellings.
 Equal AP scores can have different ranks under pandas object, NumPy and Arrow
 sorting. The default `confidence_representation="normalized"` retains the
 prepared AP route's float64 sorting for ordinary object scores, numeric text
-and Arrow numeric columns. If distinct Arrow decimals or numeric category values
-round to the same float64,
+and Arrow numeric columns. Decimal, Fraction, extended floating-point and sparse
+scores also retain float64 tie ordering in this mode. If conversion to float64
+would collapse distinct exact scores,
 the AP column retains its exact scores and the frame records
 `attrs["digital_metrics.ap_confidence_order"] = "normalized"`. Preserve this
 attribute when reconstructing the AP frame. AP sorts by the released float64

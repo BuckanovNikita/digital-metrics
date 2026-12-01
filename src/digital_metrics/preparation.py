@@ -3,6 +3,8 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -127,6 +129,27 @@ def _source_ap_scores(
     )
 
 
+def _normalize_ap_confidence(ap_preds: pd.DataFrame, source: pd.Series) -> None:
+    """Apply the historical float64 AP order while retaining distinct exact scores."""
+    keys = ap_preds["confidence"]
+    if (
+        isinstance(source.dtype, (pd.CategoricalDtype, pd.SparseDtype))
+        or arrow_decimal_confidence(source)
+        or (keys.dtype == object and any(isinstance(v, (Decimal, Fraction)) for v in keys))
+        or (isinstance(keys.dtype, np.dtype) and keys.dtype.kind == "f" and keys.dtype.itemsize > 8)
+    ):
+        rounded = keys.astype(float)
+        # pandas uniqueness can narrow extended floats. Compare the original
+        # numeric scalars, including sparse fill values, at their own precision.
+        if rounded.nunique() != len(set(keys)):
+            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
+        else:
+            ap_preds["confidence"] = rounded
+    elif isinstance(keys.dtype, pd.ArrowDtype) and keys.dtype.kind == "f":
+        # Normalize AP after preprocessing so narrow filters keep source precision.
+        ap_preds["confidence"] = keys.astype(float)
+
+
 def prepare_evaluation(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
@@ -213,23 +236,8 @@ def prepare_evaluation(
     ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
     if source_ap_scores is not None:
         ap_preds["confidence"] = source_ap_scores.loc[ap_preds.index]
-    elif isinstance(
-        src_preds["confidence"].dtype, (pd.CategoricalDtype, pd.SparseDtype)
-    ) or arrow_decimal_confidence(src_preds["confidence"]):
-        keys = ap_preds["confidence"]
-        rounded = keys.astype(float)
-        if rounded.nunique() == keys.nunique():
-            ap_preds["confidence"] = rounded
-        else:
-            # Preserve exact numeric values. AP refines the historical float64
-            # permutation within each class when rounding collapses unequal keys.
-            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
-    elif (
-        isinstance(ap_preds["confidence"].dtype, pd.ArrowDtype)
-        and ap_preds["confidence"].dtype.kind == "f"
-    ):
-        # Normalize AP after preprocessing so narrow filters keep source precision.
-        ap_preds["confidence"] = ap_preds["confidence"].astype(float)
+    else:
+        _normalize_ap_confidence(ap_preds, src_preds["confidence"])
 
     duplicates: list[int] = []
     if deduplicate:
