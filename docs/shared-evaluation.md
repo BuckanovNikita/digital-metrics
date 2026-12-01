@@ -157,7 +157,8 @@ Python floats. Decimal, Fraction and extended-precision floating scores retain
 their precision for preprocessing thresholds, NMS priority and AP ranking.
 Preprocessing compares floating columns (including nullable floats) in their
 supplied dtype, so the representable float32 value for 0.7 passes a Python
-threshold of 0.7. Equal NMS scores keep input order. When a disjoint FP just
+threshold of 0.7. In an object column mixing NumPy integers with numeric text,
+AP retains the pandas object-column ordering among tied scores. Equal NMS scores keep input order. When a disjoint FP just
 below 0.5 precedes a TP just above 0.5, the TP ranks first even if both scores
 display as 0.5 in the PR samples. Match records, calibration and PR sample scores use
 their established float representation. Source rows retain the supplied score

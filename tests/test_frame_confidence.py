@@ -166,6 +166,26 @@ def test_direct_object_scores_preserve_documented_pandas_ap_tie_order():
     assert curve.tp.index(1) == expected
 
 
+def test_prepared_mixed_numpy_integer_scores_keep_direct_ap_tie_order():
+    scores = pd.Series(["0.5", 0.75, np.int64(1), 1.0, 0.5] * 8, dtype=object)
+    truth, pair = populations([0.0, 1.0])
+    preds = pd.concat([pair.iloc[[0]]] * len(scores), ignore_index=True)
+    preds["source_row_id"] = [f"pred-{i}" for i in preds.index]
+    preds["confidence"] = scores
+    preds.loc[2, BOX] = [10, 10, 20, 20]
+    (direct,) = dm.build_pr_observations(
+        truth, preds, classes=["target"], image_names=["sample"], ap_method="continuous"
+    )
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
+    (actual,) = score(prepared, 0.0).pr_curves
+    # Match the historical object-column sort on the installed pandas/NumPy pair.
+    keys = pd.Series([float(value) for value in scores], dtype=object)
+    rank = keys.sort_values(ascending=False).index.tolist().index(2) + 1
+    assert actual.tp == direct.tp
+    assert actual.tp.index(1) + 1 == rank
+    assert actual.ap50 == direct.ap50 == 1 / rank
+
+
 def test_categorical_exact_scores_rank_by_value():
     truth, preds = populations(pd.Categorical([Decimal(LOW), Decimal(HIGH)]))
     prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=0.5)

@@ -136,8 +136,9 @@ def numeric_confidence(scores: pd.Series, *, prepare: bool = False) -> pd.Series
             else _object_confidence(value)
             for value in scores
         ]
-        # Preserve the ordinary prepared float64 and direct object AP tie orders.
-        as_float = prepare and all(isinstance(value, float) for value in keys)
+        # Prepared built-in scores historically use float64. Inspect the source scalars
+        # before parsing: typed numeric objects need the object-column AP tie order.
+        as_float = prepare and all(isinstance(value, (str, int, float)) for value in scores)
         return pd.Series(
             keys, index=scores.index, dtype=float if as_float else object, name=scores.name
         )
