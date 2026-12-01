@@ -19,6 +19,7 @@ from .validation import (
     binary_confidence,
     normalize_image_ids,
     numeric_confidence,
+    source_category_order,
     validate_dataframes,
     validate_iou,
     validate_option,
@@ -161,7 +162,19 @@ def prepare_evaluation(
         # Python Decimal compares to the exact float threshold. Arrow's native
         # comparison promotes both operands to double in source mode.
         operating = ap_preds.assign(confidence=ap_preds["confidence"].astype(object))
-    prepared_preds = processor.process(operating).reset_index(drop=True)
+    elif (
+        preserve_dtype
+        and conf_threshold is not None
+        and isinstance(src_preds["confidence"].dtype, pd.CategoricalDtype)
+    ):
+        original = src_preds.loc[ap_preds.index, "confidence"]
+        if source_category_order(original):
+            operating = ap_preds.assign(confidence=original)
+    kept = processor.process(operating)
+    if isinstance(kept["confidence"].dtype, pd.CategoricalDtype):
+        # Return the numeric operating scores after applying the categorical filter.
+        kept = ap_preds.loc[kept.index]
+    prepared_preds = kept.reset_index(drop=True)
     for source_id in ap_preds.loc[
         ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
     ]:
@@ -177,26 +190,21 @@ def prepare_evaluation(
 
     source_scores = src_preds.loc[ap_preds.index, "confidence"]
     ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
-    if arrow_decimal_confidence(source_scores):
-        if preserve_dtype:
+    if preserve_dtype:
+        if source_category_order(source_scores) or binary_confidence(source_scores):
             ap_preds["confidence"] = source_scores
-        else:
-            rounded = source_scores.astype(float)
-            if rounded.nunique() == source_scores.nunique():
-                ap_preds["confidence"] = rounded
-            else:
-                # Keep the actual scores for callers. AP refines the released
-                # float64 permutation only for decimals that are truly unequal.
-                ap_preds["confidence"] = source_scores
-                ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
-    elif preserve_dtype and binary_confidence(source_scores):
-        # AP needs original byte spellings to reproduce the source ordering.
-        ap_preds["confidence"] = source_scores
-    elif (
-        not preserve_dtype
-        and isinstance(source_scores.dtype, pd.ArrowDtype)
-        and source_scores.dtype.kind == "f"
+    elif isinstance(source_scores.dtype, pd.CategoricalDtype) or arrow_decimal_confidence(
+        source_scores
     ):
+        keys = ap_preds["confidence"]
+        rounded = keys.astype(float)
+        if rounded.nunique() == keys.nunique():
+            ap_preds["confidence"] = rounded
+        else:
+            # Preserve exact numeric values. AP refines the historical float64
+            # permutation within each class when rounding collapses unequal keys.
+            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
+    elif isinstance(source_scores.dtype, pd.ArrowDtype) and source_scores.dtype.kind == "f":
         # Normalize AP after preprocessing so narrow filters keep source precision.
         ap_preds["confidence"] = source_scores.astype(float)
 

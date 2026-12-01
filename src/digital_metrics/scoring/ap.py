@@ -16,7 +16,6 @@ from ..matching import (
 from ..types import Metrics
 from ..validation import (
     AP_CONFIDENCE_ORDER,
-    arrow_decimal_confidence,
     binary_confidence,
     normalize_image_ids,
     numeric_confidence,
@@ -55,19 +54,14 @@ _ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
 
 def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
     scores = predictions["confidence"]
-    if (
-        arrow_decimal_confidence(scores)
-        and predictions.attrs.get(AP_CONFIDENCE_ORDER) == "normalized"
-    ):
+    if predictions.attrs.get(AP_CONFIDENCE_ORDER) == "normalized":
         # Refine the original float64 order stably using the exact scores.
         order = scores.astype(float).sort_values(ascending=False).index
         ordered = predictions.loc[order]
         return ordered.assign(confidence=ordered["confidence"].astype(object)).sort_values(
             "confidence", ascending=False, kind="stable"
         )
-    if binary_confidence(scores) or (
-        isinstance(scores.dtype, pd.CategoricalDtype) and arrow_decimal_confidence(scores)
-    ):
+    if isinstance(scores.dtype, pd.CategoricalDtype) or binary_confidence(scores):
         # The direct API honors raw byte or categorical order. Parse only
         # after sorting so the reported confidence values remain numeric.
         ordered = predictions.sort_values("confidence", ascending=False)

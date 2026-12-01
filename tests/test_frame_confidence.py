@@ -183,7 +183,7 @@ def test_prepared_mixed_numpy_integer_scores_keep_direct_ap_tie_order():
     rank = keys.sort_values(ascending=False).index.tolist().index(2) + 1
     assert actual.tp == direct.tp
     assert actual.tp.index(1) + 1 == rank
-    assert actual.ap50 == direct.ap50 == 1 / rank
+    assert actual.ap50 == direct.ap50 == float(np.float32(1 / rank))
 
 
 def _tied_text_population(dtype, *, identical_spellings=True):
@@ -236,7 +236,7 @@ def test_prepared_ap_representation_preserves_default_and_allows_source_keys(dty
         (curve,) = score(prepared, 0).pr_curves
         rank = expected.sort_values(ascending=False).index.tolist().index(2) + 1
         assert curve.tp.index(1) + 1 == rank
-        assert curve.ap50 == 1 / rank
+        assert curve.ap50 == float(np.float32(1 / rank))
         pd.testing.assert_series_equal(prepared.source_predictions.confidence, preds.confidence)
 
 
@@ -305,7 +305,8 @@ def test_numeric_text_beside_narrow_float_preserves_preprocessing_comparison(sca
     values = pd.Series([scalar(threshold), "1e-1"], dtype=object)
     truth, preds = populations(values)
     prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=threshold)
-    assert prepared.predictions.source_row_id.tolist() == ["low"]
+    kept = ["low"] if scalar(threshold) >= threshold else []
+    assert prepared.predictions.source_row_id.tolist() == kept
     assert prepared.source_predictions.confidence.tolist() == values.tolist()
     # A parsed binary64 score can outrank the stored narrow score even when
     # their difference disappears if the peer is cast down for comparison.
@@ -429,26 +430,73 @@ def test_exact_decimal_collision_in_another_class_preserves_normalized_ap_ties()
 
 
 @pytest.mark.parametrize("ordered", [False, True])
-def test_arrow_decimal_categorical_ties(ordered):
-    pa = pytest.importorskip("pyarrow")
+@pytest.mark.parametrize(
+    "storage",
+    ["decimal", "float", "fraction", "arrow_decimal", "arrow_int", "arrow_binary", "text", "mixed"],
+)
+def test_categorical_confidence_honors_each_public_ordering(ordered, storage):
     truth, preds = _tied_text_population(object, identical_spellings=False)
-    values = preds.confidence.map(Decimal).astype(pd.ArrowDtype(pa.decimal128(8, 3)))
-    # Custom category order determines the historical direct sort even when
-    # a category with a lower numeric value is declared last.
+    text = preds.confidence
+    if storage.startswith("arrow_"):
+        pa = pytest.importorskip("pyarrow")
+        if storage == "arrow_decimal":
+            values = text.map(Decimal).astype(pd.ArrowDtype(pa.decimal128(8, 3)))
+        elif storage == "arrow_int":
+            values = (text.astype(float) == 1).astype(pd.ArrowDtype(pa.int64()))
+        else:
+            values = text.map(str.encode).astype(pd.ArrowDtype(pa.binary()))
+    elif storage == "mixed":
+        values = text.map(lambda x: x if x == "1.0" else Decimal(x))
+    else:
+        convert = {"decimal": Decimal, "float": float, "fraction": Fraction, "text": str}[storage]
+        values = text.map(convert)
     categories = values.drop_duplicates().iloc[::-1]
     scores = pd.Series(pd.Categorical(values, categories=categories, ordered=ordered))
     preds["confidence"] = scores
     for mode in ("direct", "normalized", "source"):
-        ap = (
-            preds
-            if mode == "direct"
-            else dm.prepare_evaluation(
+        if mode == "direct":
+            ap = preds
+            expected = scores
+        else:
+            prepared = dm.prepare_evaluation(
                 truth, preds, images=["sample"], confidence_representation=mode
-            ).ap_predictions
-        )
+            )
+            ap = prepared.ap_predictions
+            pd.testing.assert_series_equal(
+                prepared.source_predictions.confidence, scores.rename("confidence")
+            )
+            if mode == "normalized":
+                expected = values.astype(float)
+            elif storage in ("text", "mixed"):
+                expected = pd.Series(
+                    [float(x) if isinstance(x, str) else x for x in scores], dtype=object
+                )
+            else:
+                expected = scores
         (curve,) = dm.build_pr_observations(
             truth, ap, classes=["target"], image_names=["sample"], ap_method="continuous"
         )
-        expected = scores.astype(float) if mode == "normalized" else scores
-        tp_index = expected.sort_values(ascending=False).index.tolist().index(2)
+        order = expected.sort_values(ascending=False)
+        tp_index = order.index.tolist().index(2)
+        assert curve.confidence == [float(x) for x in order]
         assert curve.tp == [0] * tp_index + [1] * (len(preds) - tp_index)
+        assert curve.ap50 == float(np.float32(1 / (tp_index + 1)))
+
+
+def test_ordered_categorical_preprocessing_preserves_source_comparison():
+    scores = pd.Categorical([0.25, 0.75], categories=[0.75, 0.25], ordered=True)
+    truth, preds = populations(scores)
+    for threshold, source_ids, numeric_ids in (
+        (0.25, ["low"], ["low", "high"]),
+        (0.75, ["low", "high"], ["high"]),
+    ):
+        assert filter_by_confidence(preds, threshold).source_row_id.tolist() == source_ids
+        for mode, expected in (("source", source_ids), ("normalized", numeric_ids)):
+            prepared = dm.prepare_evaluation(
+                truth,
+                preds,
+                images=["sample"],
+                conf_threshold=threshold,
+                confidence_representation=mode,
+            )
+            assert prepared.predictions.source_row_id.tolist() == expected

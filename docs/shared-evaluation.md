@@ -168,18 +168,23 @@ objects and spellings.
 Equal AP scores can have different ranks under pandas object, NumPy and Arrow
 sorting. The default `confidence_representation="normalized"` retains the
 prepared AP route's float64 sorting for ordinary object scores, numeric text
-and Arrow numeric columns. If distinct Arrow decimals round to the same float64,
+and Arrow numeric columns. If distinct Arrow decimals or numeric category values
+round to the same float64,
 the AP column retains its exact scores and the frame records
 `attrs["digital_metrics.ap_confidence_order"] = "normalized"`. Preserve this
 attribute when reconstructing the AP frame. AP sorts by the released float64
-ordering within each class, then ranks distinct decimals by their exact values.
-Equal decimals retain their historical relative order.
+ordering within each class, then ranks distinct scores by their exact values.
+Equal scores retain their historical relative order.
 Direct `compute_map` and `build_pr_observations` retain the original pandas
 text order inside a numeric tie. For text values that differ numerically, the
 larger value ranks first. Direct AP ranks byte strings by their raw spellings,
-including when their lexical and
-numeric orders differ. Arrow decimal categoricals use their declared category
-order in direct and source AP. Default prepared AP ranks the numeric values.
+including when their lexical and numeric orders differ. Direct AP uses the
+declared pandas category order for all categorical columns, including unordered
+categoricals. Default preparation ranks their numeric values. Source preparation
+retains the declared order unless an observed score is a string, in which case
+it ranks the parsed numeric values to reproduce CY’s string-score correction.
+For ordered numeric categoricals, a source-mode preprocessing threshold equal
+to a category uses the declared category order too.
 
 Use `prepare_evaluation(..., confidence_representation="source")` when the
 caller's published AP uses the source numeric representation. This preserves

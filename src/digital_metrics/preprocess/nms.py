@@ -59,7 +59,14 @@ def filter_by_confidence(
     """
     validate_iou(threshold)
     validate_dataframes(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
-    return preds_df[numeric_confidence(preds_df["confidence"], prepare=True) >= threshold]
+    scores = preds_df["confidence"]
+    if (
+        isinstance(scores.dtype, pd.CategoricalDtype)
+        and scores.cat.ordered
+        and threshold in scores.cat.categories
+    ):
+        return preds_df[scores >= threshold]
+    return preds_df[numeric_confidence(scores, prepare=True) >= threshold]
 
 
 def apply_nms(
