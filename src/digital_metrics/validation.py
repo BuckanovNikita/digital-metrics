@@ -95,6 +95,18 @@ def drop_na_labels(df: pd.DataFrame) -> pd.DataFrame:
     return df if bool(mask.all()) else df[mask]
 
 
+def _missing_index_part(key: object) -> bool:
+    if isinstance(key, tuple):
+        return any(_missing_index_part(part) for part in key)
+    return bool(pd.isna(np.asarray(key, dtype=object)).any())
+
+
+def validate_row_index(index: pd.Index, name: str) -> None:
+    """Match keys must be distinct from the unmatched sentinel and fully observed."""
+    if not index.is_unique or any(_missing_index_part(key) or key == -1 for key in index):
+        raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
+
+
 def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
     """Validate the prediction and ground-truth DataFrames before scoring.
 
@@ -124,12 +136,7 @@ def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
             "every prediction must have a numeric confidence."
         )
     for name, frame in [("Ground-truth", gt_df), ("Predictions", preds_df)]:
-        if (
-            not frame.index.is_unique
-            or -1 in frame.index
-            or any(bool(np.asarray(pd.isna(label)).any()) for label in frame.index)
-        ):
-            raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
+        validate_row_index(frame.index, name)
         labels = frame["instance_label"]
         if (labels == "background").any():
             raise ValueError("'background' is a reserved class label for unmatched detections.")

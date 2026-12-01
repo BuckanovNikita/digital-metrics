@@ -1,0 +1,224 @@
+"""Frame preparation for native calibration, fixed scoring and unfiltered AP."""
+
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from .calibration import ConfidenceCalibrator
+from .matching import MatchingStrategy, compute_iou_matrix, find_duplicates_bboxes, match_boxes
+from .preprocess import PredictionPreprocessor
+from .scoring import ConfidenceOptimization
+from .validation import (
+    BBOX_COLS,
+    normalize_image_ids,
+    validate_dataframes,
+    validate_iou,
+    validate_option,
+)
+
+
+@dataclass(frozen=True)
+class PreparedEvaluation:
+    """Scoped source copies and their identified prepared and AP populations."""
+
+    images: list[str]
+    source_ground_truth: pd.DataFrame
+    source_predictions: pd.DataFrame
+    ground_truth: pd.DataFrame
+    predictions: pd.DataFrame
+    ap_predictions: pd.DataFrame
+    excluded_ground_truth: dict[str, str]
+    excluded_predictions: dict[str, str]
+
+    @property
+    def reason_counts(self) -> dict[str, int]:
+        return dict(
+            Counter((*self.excluded_ground_truth.values(), *self.excluded_predictions.values()))
+        )
+
+
+def assign_source_ids(
+    frame: pd.DataFrame, *, row_type: Literal["ground_truth", "prediction"]
+) -> pd.DataFrame:
+    """Keep supplied occurrence IDs or assign stable positional IDs before scoping."""
+    result = frame.copy()
+    if "source_row_id" in result:
+        ids = result["source_row_id"]
+        if ids.isna().any() or ids.astype(str).duplicated().any():
+            raise ValueError("source_row_id must be unique and nonmissing")
+        result["source_row_id"] = ids.astype(str)
+    else:
+        prefix = "gt" if row_type == "ground_truth" else "pred"
+        result["source_row_id"] = [f"{prefix}:{n}" for n in range(len(result))]
+    if "object_id" not in result:
+        result["object_id"] = result["source_row_id"]
+    return result
+
+
+def _prediction_geometry(predictions: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str]]:
+    boxes = predictions[BBOX_COLS]
+    # Classify a literal 'nan' or infinity as nonfinite. Invalid text gets a
+    # separate reason even when another coordinate on that row is nonfinite.
+    nonnumeric = np.zeros(len(boxes), dtype=bool)
+    try:
+        values = boxes.to_numpy(dtype=float, na_value=np.nan)
+    except (ValueError, TypeError):
+        values = np.full(boxes.shape, np.nan)
+        for i, row in enumerate(boxes.itertuples(index=False, name=None)):
+            for j, value in enumerate(row):
+                try:
+                    values[i, j] = float(value)
+                except (ValueError, TypeError):
+                    nonnumeric[i] = True
+    reasons = np.select(
+        [
+            boxes.isna().any(axis=1).to_numpy(),
+            nonnumeric,
+            ~np.isfinite(values).all(axis=1),
+            (values[:, 2:] < values[:, :2]).any(axis=1),
+            (values[:, 2:] == values[:, :2]).any(axis=1),
+        ],
+        ["missing", "nonnumeric", "nonfinite", "reversed_corners", "zero_area"],
+        default="",
+    )
+    invalid = reasons != ""
+    # Mask recoverable geometry while checking labels and confidences on every
+    # source row. An invalid box must never conceal a hard validation failure.
+    values = values.copy()
+    values[invalid] = (0, 0, 1, 1)
+    numeric = predictions.assign(**{col: values[:, i] for i, col in enumerate(BBOX_COLS)})
+    excluded = {
+        str(key): f"invalid_geometry:{reason}"
+        for key, reason in zip(predictions["source_row_id"][invalid], reasons[invalid], strict=True)
+    }
+    return numeric, excluded
+
+
+def prepare_evaluation(
+    ground_truth: pd.DataFrame,
+    predictions: pd.DataFrame,
+    *,
+    images: Sequence[str],
+    split: str | None = None,
+    deduplicate: bool = False,
+    conf_threshold: float | None = None,
+    nms_containment_threshold: float | None = None,
+    nms_iou_threshold: float | None = None,
+) -> PreparedEvaluation:
+    """Prepare an explicit image population and preserve each source occurrence.
+
+    When supplied, 'split' selects GT rows within the scope (e.g. validation
+    replay). Training and other named splits may reuse images; validation and
+    test ownership must be disjoint when the input supplies both split labels.
+    """
+    src_gt = assign_source_ids(ground_truth, row_type="ground_truth")
+    src_preds = assign_source_ids(predictions, row_type="prediction")
+    src_gt, src_preds, scope = normalize_image_ids(
+        src_gt, src_preds, pd.DataFrame({"image_name": list(images)})
+    )
+    if scope["image_name"].duplicated().any():
+        raise ValueError("Image scope must contain distinct image names")
+    if "split" in src_gt:
+        val = set(src_gt.loc[src_gt["split"] == "val", "image_name"])
+        test = set(src_gt.loc[src_gt["split"] == "test", "image_name"])
+        if val & test:
+            raise ValueError(f"Validation and test images overlap: {sorted(val & test)}")
+    src_gt = src_gt.reset_index(drop=True)
+    src_preds = src_preds.reset_index(drop=True)
+    numeric, excluded_preds = _prediction_geometry(src_preds)
+    validate_dataframes(numeric, src_gt)
+    numeric["confidence"] = numeric["confidence"].astype(float)
+    ap_preds = numeric[~numeric["source_row_id"].isin(excluded_preds)].copy()
+    processor = PredictionPreprocessor(
+        conf_threshold=conf_threshold,
+        nms_containment_threshold=nms_containment_threshold,
+        nms_iou_threshold=nms_iou_threshold,
+    )
+    prepared_preds = processor.process(ap_preds).reset_index(drop=True)
+    for source_id in ap_preds.loc[
+        ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
+    ]:
+        excluded_preds[source_id] = "prediction_preprocessing"
+
+    # Matching indices identify rows of the full prepared prediction table.
+    # Select a split after preprocessing so replaying a split can join those IDs.
+    src_preds = src_preds[src_preds["image_name"].isin(scope["image_name"])].copy()
+    scoped_ids = set(src_preds["source_row_id"])
+    excluded_preds = {key: value for key, value in excluded_preds.items() if key in scoped_ids}
+    prepared_preds = prepared_preds[prepared_preds["source_row_id"].isin(scoped_ids)].copy()
+    ap_preds = ap_preds[ap_preds["source_row_id"].isin(scoped_ids)].copy()
+
+    duplicates: list[int] = []
+    if deduplicate:
+        for _, group in src_gt.dropna(subset=BBOX_COLS).groupby("image_name", sort=False):
+            boxes = group[BBOX_COLS].to_numpy(dtype=float)
+            positions, _ = find_duplicates_bboxes(compute_iou_matrix(boxes, boxes))
+            duplicates.extend(group.iloc[positions].index)
+    if split is not None:
+        if "split" not in src_gt or split not in set(src_gt["split"].dropna()):
+            raise ValueError(f"Unknown ground-truth split {split!r}")
+        src_gt = src_gt[src_gt["split"] == split]
+        unknown = set(scope["image_name"]) - set(src_gt["image_name"])
+        if unknown:
+            raise ValueError(
+                f"Image scope contains images outside split {split!r}: {sorted(unknown)}"
+            )
+    src_gt = src_gt[src_gt["image_name"].isin(scope["image_name"])].copy()
+    removed = src_gt.index.isin(duplicates)
+    excluded_gt = dict.fromkeys(src_gt.loc[removed, "source_row_id"], "duplicate_ground_truth")
+    prepared_gt = src_gt.loc[~removed].reset_index(drop=True)
+    return PreparedEvaluation(
+        scope["image_name"].tolist(),
+        src_gt,
+        src_preds,
+        prepared_gt,
+        prepared_preds,
+        ap_preds,
+        excluded_gt,
+        excluded_preds,
+    )
+
+
+def calibrate_frames(
+    prepared: PreparedEvaluation,
+    *,
+    classes: Sequence[str],
+    iou_threshold: float = 0.5,
+    matching_strategy: MatchingStrategy = "greedy",
+    confidence_optimization: ConfidenceOptimization = "per_class",
+) -> dict[str, float]:
+    """Fit thresholds once using only the supplied calibration population."""
+    validate_iou(iou_threshold)
+    validate_option("matching_strategy", matching_strategy, ("greedy", "iou_prior", "hungarian"))
+    validate_option("confidence_optimization", confidence_optimization, ("per_class", "global"))
+    scope = set(prepared.images)
+    if (
+        not scope
+        or len(scope) != len(prepared.images)
+        or scope != set(prepared.source_ground_truth["image_name"])
+    ):
+        raise ValueError("Calibration image scope must match its source ground-truth population")
+    if prepared.ground_truth.empty or any(
+        not frame["image_name"].isin(scope).all()
+        for frame in (prepared.ground_truth, prepared.predictions)
+    ):
+        raise ValueError(
+            "Calibration requires prepared ground truth and predictions in its image scope"
+        )
+    matches = match_boxes(
+        prepared.ground_truth,
+        prepared.predictions,
+        iou_threshold,
+        strategy=matching_strategy,
+        split_image_names=prepared.images,
+    )
+    return ConfidenceCalibrator(
+        classes=list(classes),
+        iou_threshold=iou_threshold,
+        matching_strategy=matching_strategy,
+        confidence_optimization=confidence_optimization,
+    ).find_from_matches(matches)

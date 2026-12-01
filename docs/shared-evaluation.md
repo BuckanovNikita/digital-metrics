@@ -116,3 +116,139 @@ its existing saved-figure behavior. Both paths share only table/figure construct
 
 See the [extraction plan](plans/shared-extraction/plan.md) and
 [dated validation evidence](plans/shared-extraction/evidence-2026-10-12.md).
+
+## Preparing frames and projecting source evidence
+
+```python
+from digital_metrics import calibrate_frames, evaluate_fixed, prepare_evaluation, project_evidence
+
+validation = prepare_evaluation(truth, predictions, images=val_images, split="val", deduplicate=True)
+thresholds = calibrate_frames(validation, classes=classes, confidence_optimization="per_class")
+population = prepare_evaluation(truth, predictions, images=test_images, split="test", deduplicate=True)
+fixed = evaluate_fixed(
+    population.ground_truth, population.predictions, population.ap_predictions,
+    classes=classes, thresholds=thresholds, split_image_names=population.images,
+)
+evidence = project_evidence(population, fixed, thresholds=thresholds)
+```
+
+Supply the validation population itself to `evaluate_fixed` to score it at the
+frozen thresholds. Global calibration is also available. Calibration requires
+source ground-truth membership for every requested image, including a placeholder
+row for each empty image. The optional split selects ground-truth records within the image scope.
+Unknown split names and images outside the selected split raise an error.
+An image assigned to both `val` and `test` raises an error. Other named splits can
+be selected independently. The caller owns split selection, image provenance,
+model vocabulary and required-threshold validation.
+
+Preparation copies the source frames and preserves supplied `source_row_id`
+values as unique, nonmissing strings per role. Otherwise it numbers occurrences
+`gt:0`, `pred:0`, etc. across the original frames before selecting images or
+filtering. Source IDs in each prepared frame identify exactly the kept occurrences.
+Prediction preprocessing covers the supplied frame before image selection, so
+prepared prediction indices remain stable across replays of different splits.
+Ground truth deduplication considers each image across the original frame,
+then assigns prepared indices within the selected split.
+`ground_truth` optionally deduplicates boxes per image. `ap_predictions` retains
+valid geometry before confidence filtering and NMS. `predictions` applies
+`conf_threshold`, `nms_containment_threshold` and `nms_iou_threshold` through the
+native preprocessor. `reason_counts` counts excluded source occurrences. Geometry
+reasons, in priority order, are `invalid_geometry:missing`,
+`invalid_geometry:nonnumeric`, `invalid_geometry:nonfinite`,
+`invalid_geometry:reversed_corners` and `invalid_geometry:zero_area`.
+Other reasons are `duplicate_ground_truth` and `prediction_preprocessing`.
+Label and confidence errors still fail validation when geometry is invalid.
+
+`project_evidence` joins by prepared index and source occurrence. It accepts a
+`PreparedEvaluation` carrying the exact frames used for fixed scoring, including
+reindexed frames. Its `rows` preserve source columns and order (truth first),
+and add `source_row_id`, `object_id` (defaults to the source ID), `row_type`
+(`gt` or `predict`), `evaluation_status`, `exclusion_reason`,
+`confidence_threshold`, `is_below_threshold`, `prepared_index`,
+`matches_pre_threshold` and `matches_post_threshold`. Statuses are `TP`, `FP`,
+`FN`, `background`, `filtered` and `excluded`. Post-scoring reasons also include
+`confidence_threshold` and `class_not_evaluated`. Both match columns contain
+lists of records ready for caller-side serialization. The standalone `before`
+and `after` lists contain each relationship once in the fixed result's order.
+Each record has a phase-local `match_id`, `phase`, `status`, both source IDs,
+both prepared indices, both class labels, confidence and IoU. Missing sides
+use None. NumPy scalar indices are boxed as Python values. Callers with custom
+hashable keys supply serialization for those key types. Model identity, file
+columns and persistence are caller-owned.
+
+## Comparing scored populations
+
+```python
+from digital_metrics import compare_outcomes
+
+tables = compare_outcomes(
+    baseline, candidate, images=test_images,
+    baseline_classes=set(baseline_vocabulary), candidate_classes=set(candidate_vocabulary),
+    thresholds_baseline=baseline_thresholds, thresholds_candidate=candidate_thresholds,
+    iterations=10_000, seed=0, q=0.05,
+)
+```
+
+Pass two `FixedEvaluationResult` objects or `ScoredOutcome(counts, gt_status,
+pred_status)` values with `ClassCounts(tp, fp, fn)`. Both outcomes must already
+describe the supplied images, including shared GT occurrence indices. Duplicate
+image names and out-of-scope observations raise an error. Images with no
+observations may be included in the sampling population. The optional
+`observe_class` callback receives each display class immediately before its class
+work, and None before pooling. `diagnostic` receives numerical warnings. `summary`
+receives the final informational message.
+
+`ComparisonTables.rows` contains the lexically sorted union of scored classes
+and both vocabularies, followed by one pooled row. The columns follow the order below.
+
+| Column group | Ordered columns and values |
+| --- | --- |
+| Identity | `class_name` (literal string), `is_pooled` (bool). The last row has name `pooled`; use the flag to distinguish a literal class of that name. |
+| Operating points | `threshold_baseline`, `threshold_candidate` (probabilities) |
+| Counts | `tp_baseline`, `fp_baseline`, `fn_baseline`, `tp_candidate`, `fp_candidate`, `fn_candidate` (nonnegative integers or missing) |
+| Precision, then recall | For each metric, its prefix followed in order by `_baseline`, `_candidate`, `_delta`, `_ci_lower`, `_ci_upper`, `_p_value`, `_p_bh` (numeric), then `_verdict` (code) |
+
+Verdict codes are `improved`, `degraded`, `not_significant` and `unavailable`.
+Thresholds and statistics use unrounded numeric values. Undefined rates, tests
+and absent model evidence use pandas missing values (NaN/None). In particular,
+precision is unavailable with zero predictions in comparison rows. The native
+fixed `Metrics` and match-rate summaries retain their zero for that surface.
+Class verdicts compare the adjusted p-value to q; pooled verdicts use the raw
+p-value. Pooled thresholds and adjusted p-values are missing. With no eligible
+classes all pooled counts and tests are missing.
+
+`excluded` has the ordered string columns `class_name` and `reason`, in display
+order. First identify vocabulary exclusions (`unknown_to_both`,
+`unknown_to_baseline`, `unknown_to_candidate`), then `no_ground_truth`, then
+`no_predictions`. A supported class with GT and predictions on only one side
+can still have an exact recall test and unavailable precision test.
+
+`methodology` contains strings `precision_test=image_bootstrap`,
+`recall_test=exact_mcnemar_image_bootstrap_interval`,
+`multiple_testing=benjamini_hochberg`, the float `q`, integer `family_size`
+(number of finite class hypotheses), `bootstrap_iterations`, `seed`, `images`,
+`classes_compared`, `classes_excluded`, the ordered list `pooled_classes`,
+and string descriptions `display_population` and `pooled_population`. These
+three outputs can be passed directly to a writer accepting the scientific
+tables and methodology.
+
+## Scientific summaries and plot data
+
+- `summarize_matches(matches, classes, beta=1)` counts TP/FP by predicted label
+  and FN by true label on the supplied records. It returns counts, total counts,
+  per-class, micro, macro and support-weighted precision, recall and F-score,
+  plus accuracy (TP divided by TP+FP+FN). Empty denominators yield zero here.
+- `summarize_comparison(rows)` returns degradation and improvement counts by
+  metric, classes with any finite adjusted p-value, their complement, available
+  pooled deltas and the rows with a significant degradation.
+- `normalize_confusion(matrix, mode)` returns counts, per-cell denominators
+  and values. Modes are `raw`, `row`, `column` and `global`. Normalized
+  values are percentages, with zero for empty denominators. Raw mode uses
+  global denominators and integer count values.
+- `pr_trace(observation)` returns class name, integration method, GT count,
+  AP50 and the ordered (recall, precision, confidence, cumulative TP, cumulative
+  FP) tuples. No GT gives unavailable AP and no points. No predictions for
+  observed GT gives AP zero and no points.
+- `render_evaluation(..., display_labels={"001": "Valve"})` draws literal
+  plot-axis labels before saving. Unmapped classes retain their scientific
+  names. The returned dashboard frames retain their original class keys.

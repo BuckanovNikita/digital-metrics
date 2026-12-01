@@ -317,6 +317,7 @@ def compare_paired(
     seed: int = 0,
     q: float = 0.05,
     diagnostic: Callable[[str], None] | None = None,
+    observe_class: Callable[[str | None], None] | None = None,
 ) -> PairedComparisonResult:
     """Compare supplied observations with exact McNemar and paired image bootstrap.
 
@@ -334,6 +335,8 @@ def compare_paired(
         if len(set(classes)) != len(classes):
             raise ValueError("classes must not contain duplicates")
         for name in classes:
+            if observe_class is not None:
+                observe_class(name)
             by_class[name] = _paired_tests(
                 baseline_gt_status[baseline_gt_status["instance_label"] == name],
                 baseline_pred_status[baseline_pred_status["instance_label"] == name],
@@ -344,6 +347,8 @@ def compare_paired(
                 seed,
                 diagnostic,
             )
+    if observe_class is not None:
+        observe_class(None)
     adjusted = adjust_benjamini_hochberg(
         [result.precision.p_value for result in by_class.values()]
         + [result.recall.p_value for result in by_class.values()],
