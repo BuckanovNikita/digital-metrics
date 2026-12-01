@@ -312,3 +312,143 @@ def test_numeric_text_beside_narrow_float_preserves_preprocessing_comparison(sca
     preds["confidence"] = pd.Series([scalar(threshold), str(threshold)], dtype=object)
     prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
     assert score(prepared, 0).pr_curves[0].tp == [1, 1]
+
+
+@pytest.mark.parametrize(
+    "storage",
+    ["decimal128", "decimal256", "binary", "large_binary", "fixed_binary", "object_bytes"],
+)
+def test_direct_and_prepared_confidence_preserve_released_tie_order(storage):
+    pa = pytest.importorskip("pyarrow")
+    truth, preds = _tied_text_population(object, identical_spellings=False)
+    if storage.startswith("decimal"):
+        dtype = pa.decimal128(8, 3) if storage == "decimal128" else pa.decimal256(40, 25)
+        scores = preds.confidence.map(Decimal).astype(pd.ArrowDtype(dtype))
+    else:
+        dtype = {
+            "binary": pd.ArrowDtype(pa.binary()),
+            "large_binary": pd.ArrowDtype(pa.large_binary()),
+            "fixed_binary": pd.ArrowDtype(pa.binary(4)),
+            "object_bytes": object,
+        }[storage]
+        raw = [
+            v.encode().ljust(4) if storage == "fixed_binary" else v.encode()
+            for v in preds.confidence
+        ]
+        scores = pd.Series(raw, dtype=dtype)
+    preds["confidence"] = scores
+    for mode in ("direct", "normalized", "source"):
+        if mode == "direct":
+            (curve,) = dm.build_pr_observations(
+                truth, preds, classes=["target"], image_names=["sample"], ap_method="continuous"
+            )
+        else:
+            prepared = dm.prepare_evaluation(
+                truth, preds, images=["sample"], confidence_representation=mode
+            )
+            (curve,) = score(prepared, 0).pr_curves
+            pd.testing.assert_series_equal(
+                prepared.source_predictions.confidence, scores.rename("confidence")
+            )
+        expected = scores.astype(float) if mode == "normalized" else scores
+        tp_index = expected.sort_values(ascending=False).index.tolist().index(2)
+        assert curve.tp == [0] * tp_index + [1] * (len(scores) - tp_index)
+        assert curve.fp == [i + 1 - tp for i, tp in enumerate(curve.tp)]
+        assert curve.ap50 == float(np.float32(1 / (tp_index + 1)))
+
+
+@pytest.mark.parametrize("mode", ["normalized", "source"])
+def test_arrow_decimals_straddling_half_retain_exact_ranking_and_nms(mode):
+    pa = pytest.importorskip("pyarrow")
+    scores = pd.Series([Decimal(LOW), Decimal(HIGH)], dtype=pd.ArrowDtype(pa.decimal256(40, 25)))
+    truth, preds = populations(scores)
+    prepared = dm.prepare_evaluation(
+        truth, preds, images=["sample"], confidence_representation=mode
+    )
+    assert score(prepared, 0).pr_curves[0].tp == [1, 1]
+    thresholded = dm.prepare_evaluation(
+        truth, preds, images=["sample"], confidence_representation=mode, conf_threshold=0.5
+    )
+    expected_rows = ["low", "high"] if mode == "source" else ["high"]
+    assert thresholded.predictions.source_row_id.tolist() == expected_rows
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    prepared = dm.prepare_evaluation(
+        truth,
+        preds,
+        images=["sample"],
+        confidence_representation=mode,
+        nms_containment_threshold=0.9,
+    )
+    assert prepared.predictions.source_row_id.tolist() == ["high"]
+    pd.testing.assert_series_equal(
+        prepared.source_predictions.confidence, scores.rename("confidence")
+    )
+
+
+@pytest.mark.parametrize("mode", ["direct", "normalized", "source"])
+def test_arrow_binary_direct_and_prepared_order_for_nonlexical_spellings(mode):
+    pa = pytest.importorskip("pyarrow")
+    scores = pd.Series([b"8e-1", b"0.9_5"], dtype=pd.ArrowDtype(pa.binary()))
+    truth, preds = populations(scores)
+    if mode == "direct":
+        (curve,) = dm.build_pr_observations(
+            truth, preds, classes=["target"], image_names=["sample"]
+        )
+    else:
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=["sample"], conf_threshold=0.85, confidence_representation=mode
+        )
+        assert prepared.predictions.source_row_id.tolist() == ["high"]
+        (curve,) = score(prepared, 0.85).pr_curves
+    if mode == "normalized":
+        assert (curve.confidence, curve.tp, curve.fp) == ([0.95, 0.8], [1, 1], [0, 1])
+    else:
+        assert (curve.confidence, curve.tp, curve.fp) == ([0.8, 0.95], [0, 1], [1, 1])
+
+
+def test_exact_decimal_collision_in_another_class_preserves_normalized_ap_ties():
+    pa = pytest.importorskip("pyarrow")
+    dtype = pd.ArrowDtype(pa.decimal256(40, 25))
+    truth, preds = _tied_text_population(object, identical_spellings=False)
+    preds["confidence"] = preds.confidence.map(Decimal).astype(dtype)
+    other_truth, others = populations(pd.Series([Decimal(LOW), Decimal(HIGH)], dtype=dtype))
+    both_truth = pd.concat([truth, other_truth.assign(instance_label="other")], ignore_index=True)
+    both_preds = pd.concat([preds, others.assign(instance_label="other")], ignore_index=True)
+    prepared = dm.prepare_evaluation(both_truth, both_preds, images=["sample"])
+    curves = dm.build_pr_observations(
+        prepared.ground_truth,
+        prepared.ap_predictions,
+        classes=["target", "other"],
+        image_names=["sample"],
+        ap_method="continuous",
+    )
+    by_class = {c.class_name: c for c in curves}
+    tp_index = preds.confidence.astype(float).sort_values(ascending=False).index.tolist().index(2)
+    assert by_class["target"].tp == [0] * tp_index + [1] * (len(preds) - tp_index)
+    assert by_class["other"].tp == [1, 1]
+
+
+@pytest.mark.parametrize("ordered", [False, True])
+def test_arrow_decimal_categorical_ties(ordered):
+    pa = pytest.importorskip("pyarrow")
+    truth, preds = _tied_text_population(object, identical_spellings=False)
+    values = preds.confidence.map(Decimal).astype(pd.ArrowDtype(pa.decimal128(8, 3)))
+    # Custom category order determines the historical direct sort even when
+    # a category with a lower numeric value is declared last.
+    categories = values.drop_duplicates().iloc[::-1]
+    scores = pd.Series(pd.Categorical(values, categories=categories, ordered=ordered))
+    preds["confidence"] = scores
+    for mode in ("direct", "normalized", "source"):
+        ap = (
+            preds
+            if mode == "direct"
+            else dm.prepare_evaluation(
+                truth, preds, images=["sample"], confidence_representation=mode
+            ).ap_predictions
+        )
+        (curve,) = dm.build_pr_observations(
+            truth, ap, classes=["target"], image_names=["sample"], ap_method="continuous"
+        )
+        expected = scores.astype(float) if mode == "normalized" else scores
+        tp_index = expected.sort_values(ascending=False).index.tolist().index(2)
+        assert curve.tp == [0] * tp_index + [1] * (len(preds) - tp_index)

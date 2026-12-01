@@ -15,6 +15,9 @@ from ..matching import (
 )
 from ..types import Metrics
 from ..validation import (
+    AP_CONFIDENCE_ORDER,
+    arrow_decimal_confidence,
+    binary_confidence,
     normalize_image_ids,
     numeric_confidence,
     validate_dataframes,
@@ -48,6 +51,34 @@ _GtByImg = dict[str, npt.NDArray[np.float32]]
 # The IoU matrix is ``None`` when the image has no GT of this class, so every
 # prediction there is a false positive at any threshold.
 _ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
+
+
+def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
+    scores = predictions["confidence"]
+    if (
+        arrow_decimal_confidence(scores)
+        and predictions.attrs.get(AP_CONFIDENCE_ORDER) == "normalized"
+    ):
+        # Refine the original float64 order stably using the exact scores.
+        order = scores.astype(float).sort_values(ascending=False).index
+        ordered = predictions.loc[order]
+        return ordered.assign(confidence=ordered["confidence"].astype(object)).sort_values(
+            "confidence", ascending=False, kind="stable"
+        )
+    if binary_confidence(scores) or (
+        isinstance(scores.dtype, pd.CategoricalDtype) and arrow_decimal_confidence(scores)
+    ):
+        # The direct API honors raw byte or categorical order. Parse only
+        # after sorting so the reported confidence values remain numeric.
+        ordered = predictions.sort_values("confidence", ascending=False)
+        return ordered.assign(confidence=numeric_confidence(ordered["confidence"]))
+    # Retain historical text ordering across equal numeric keys.
+    preserve_ties = pd.api.types.is_string_dtype(scores)
+    if preserve_ties:
+        predictions = predictions.sort_values("confidence", ascending=False)
+    return predictions.assign(confidence=numeric_confidence(predictions["confidence"])).sort_values(
+        "confidence", ascending=False, kind="stable" if preserve_ties else "quicksort"
+    )
 
 
 def _resolve_split_images(
@@ -239,16 +270,9 @@ def _compute_map_with_observations(
             # No GT for this class → AP stays NaN at every threshold (pre-filled).
             continue
 
-        # For text scores, retain the public API's original ordering within a
-        # numeric tie, including ties written using different spellings.
-        text_scores = pd.api.types.is_string_dtype(pred_c["confidence"])
-        if text_scores:
-            pred_c = pred_c.sort_values("confidence", ascending=False)
-        pred_c = pred_c.assign(confidence=numeric_confidence(pred_c["confidence"])).sort_values(
-            "confidence", ascending=False, kind="stable" if text_scores else "quicksort"
-        )
+        pred_c = _sort_ap_predictions(pred_c)
         pred_boxes = pred_c[[x1, y1, x2, y2]].values.astype(np.float32)
-        pred_img_ids = pred_c["image_name"].values
+        pred_img_ids = pred_c["image_name"].to_numpy()
 
         # Compute each image's IoU matrix once, then reuse it across all thresholds.
         image_matches = _precompute_image_matches(pred_boxes, pred_img_ids, gt_by_img)

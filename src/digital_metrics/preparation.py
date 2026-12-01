@@ -13,7 +13,10 @@ from .matching import MatchingStrategy, compute_iou_matrix, find_duplicates_bbox
 from .preprocess import PredictionPreprocessor
 from .scoring import ConfidenceOptimization
 from .validation import (
+    AP_CONFIDENCE_ORDER,
     BBOX_COLS,
+    arrow_decimal_confidence,
+    binary_confidence,
     normalize_image_ids,
     numeric_confidence,
     validate_dataframes,
@@ -117,7 +120,8 @@ def prepare_evaluation(
     replay). Training and other named splits may reuse images; validation and
     test ownership must be disjoint when the input supplies both split labels.
     Use confidence_representation="source" to keep the source numeric dtype for
-    ranking, with text parsed into an object column of numeric scalars.
+    ranking. Text is parsed into numeric scalars. AP retains raw byte spellings
+    for the historical byte ordering.
     """
     validate_option(
         "confidence_representation", confidence_representation, ("normalized", "source")
@@ -148,17 +152,20 @@ def prepare_evaluation(
         nms_containment_threshold=nms_containment_threshold,
         nms_iou_threshold=nms_iou_threshold,
     )
-    prepared_preds = processor.process(ap_preds).reset_index(drop=True)
+    operating = ap_preds
+    if (
+        not preserve_dtype
+        and conf_threshold is not None
+        and arrow_decimal_confidence(ap_preds["confidence"])
+    ):
+        # Python Decimal compares to the exact float threshold. Arrow's native
+        # comparison promotes both operands to double in source mode.
+        operating = ap_preds.assign(confidence=ap_preds["confidence"].astype(object))
+    prepared_preds = processor.process(operating).reset_index(drop=True)
     for source_id in ap_preds.loc[
         ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
     ]:
         excluded_preds[source_id] = "prediction_preprocessing"
-
-    ap_dtype = ap_preds["confidence"].dtype
-    if not preserve_dtype and isinstance(ap_dtype, pd.ArrowDtype) and ap_dtype.kind == "f":
-        # The released prepared AP route sorted Arrow floats as NumPy float64.
-        # Convert after preprocessing so narrow thresholds retain their source precision.
-        ap_preds["confidence"] = ap_preds["confidence"].astype(float)
 
     # Matching indices identify rows of the full prepared prediction table.
     # Select a split after preprocessing so replaying a split can join those IDs.
@@ -167,6 +174,31 @@ def prepare_evaluation(
     excluded_preds = {key: value for key, value in excluded_preds.items() if key in scoped_ids}
     prepared_preds = prepared_preds[prepared_preds["source_row_id"].isin(scoped_ids)].copy()
     ap_preds = ap_preds[ap_preds["source_row_id"].isin(scoped_ids)].copy()
+
+    source_scores = src_preds.loc[ap_preds.index, "confidence"]
+    ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
+    if arrow_decimal_confidence(source_scores):
+        if preserve_dtype:
+            ap_preds["confidence"] = source_scores
+        else:
+            rounded = source_scores.astype(float)
+            if rounded.nunique() == source_scores.nunique():
+                ap_preds["confidence"] = rounded
+            else:
+                # Keep the actual scores for callers. AP refines the released
+                # float64 permutation only for decimals that are truly unequal.
+                ap_preds["confidence"] = source_scores
+                ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
+    elif preserve_dtype and binary_confidence(source_scores):
+        # AP needs original byte spellings to reproduce the source ordering.
+        ap_preds["confidence"] = source_scores
+    elif (
+        not preserve_dtype
+        and isinstance(source_scores.dtype, pd.ArrowDtype)
+        and source_scores.dtype.kind == "f"
+    ):
+        # Normalize AP after preprocessing so narrow filters keep source precision.
+        ap_preds["confidence"] = source_scores.astype(float)
 
     duplicates: list[int] = []
     if deduplicate:

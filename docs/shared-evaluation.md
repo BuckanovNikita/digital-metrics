@@ -168,17 +168,31 @@ objects and spellings.
 Equal AP scores can have different ranks under pandas object, NumPy and Arrow
 sorting. The default `confidence_representation="normalized"` retains the
 prepared AP route's float64 sorting for ordinary object scores, numeric text
-and Arrow numeric columns. Direct `compute_map` and `build_pr_observations`
-retain the original pandas text order inside a numeric tie. When text spellings
-have different numeric values, the larger value ranks first.
+and Arrow numeric columns. If distinct Arrow decimals round to the same float64,
+the AP column retains its exact scores and the frame records
+`attrs["digital_metrics.ap_confidence_order"] = "normalized"`. Preserve this
+attribute when reconstructing the AP frame. AP sorts by the released float64
+ordering within each class, then ranks distinct decimals by their exact values.
+Equal decimals retain their historical relative order.
+Direct `compute_map` and `build_pr_observations` retain the original pandas
+text order inside a numeric tie. For text values that differ numerically, the
+larger value ranks first. Direct AP ranks byte strings by their raw spellings,
+including when their lexical and
+numeric orders differ. Arrow decimal categoricals use their declared category
+order in direct and source AP. Default prepared AP ranks the numeric values.
 
 Use `prepare_evaluation(..., confidence_representation="source")` when the
 caller's published AP uses the source numeric representation. This preserves
 NumPy, nullable and Arrow numeric columns and parses textual scores into an
-object column of numbers. Pass the resulting `ap_predictions` to
+object column of numbers. For numeric byte strings, the AP column keeps the
+original bytes so the scorer can reproduce the source byte order. The operating
+predictions contain numeric scores. Pass `ap_predictions` to
 `evaluate_fixed` or `build_pr_observations`. For example, an Arrow float64
 column with tied scores then uses Arrow's ordering, while a string object
-column uses pandas' numeric object ordering. Both options retain source row
+column uses pandas' numeric object ordering. For Arrow decimal columns,
+source mode also compares preprocessing thresholds with Arrow's native
+decimal/float comparison. Default preparation compares each exact decimal
+against the Python threshold. Both options retain source row
 IDs and raw spellings in the evidence.
 
 `reason_counts` counts excluded source occurrences. Geometry

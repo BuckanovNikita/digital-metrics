@@ -121,11 +121,33 @@ def _object_confidence(
     return float(value)
 
 
+# Retained only when float64 AP normalization would collapse distinct exact scores.
+AP_CONFIDENCE_ORDER = "digital_metrics.ap_confidence_order"
+
+
+def arrow_decimal_confidence(scores: pd.Series) -> bool:
+    """Arrow decimal values, including categoricals backed by an Arrow decimal index."""
+    dtype = scores.dtype
+    if isinstance(dtype, pd.CategoricalDtype):
+        dtype = scores.cat.categories.dtype
+    return isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal
+
+
+def binary_confidence(scores: pd.Series) -> bool:
+    """Identify numeric byte spellings stored in Arrow or as Python objects."""
+    dtype = scores.dtype
+    if isinstance(dtype, pd.ArrowDtype):
+        return dtype.type is bytes
+    return dtype.kind in "OS" and pd.api.types.infer_dtype(scores) == "bytes"
+
+
 def numeric_confidence(
     scores: pd.Series, *, prepare: bool = False, preserve_dtype: bool = False
 ) -> pd.Series:
     """Parse decision keys, retaining the score dtype used for legacy AP ties."""
     dtype = scores.dtype
+    if isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal:
+        return scores
     if dtype.kind == "f" or (dtype.kind in "biu" and (not prepare or preserve_dtype)):
         return scores
     if dtype.kind == "O" and not isinstance(dtype, pd.StringDtype) and not scores.empty:
@@ -143,7 +165,7 @@ def numeric_confidence(
         as_float = (
             prepare
             and not preserve_dtype
-            and all(isinstance(value, (str, int, float)) for value in scores)
+            and all(isinstance(value, (str, bytes, int, float)) for value in scores)
         )
         return pd.Series(
             keys, index=scores.index, dtype=float if as_float else object, name=scores.name
