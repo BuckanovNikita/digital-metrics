@@ -40,7 +40,7 @@ Never use `pip` directly. Always use `uv`.
 
 ## Versioning
 
-GitHub Actions runs Python Semantic Release on pushes to `main`.
+GitHub Actions runs Python Semantic Release after a pull request merges into `main`.
 `fix:` / `perf:` bump PATCH; `feat:` bumps MINOR. Breaking changes (`!` or
 `BREAKING CHANGE:`) bump MINOR while the package is below 1.0. Other commit
 categories do not trigger releases by themselves. For a rehearsal in a disposable

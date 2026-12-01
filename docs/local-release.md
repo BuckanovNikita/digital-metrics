@@ -1,17 +1,19 @@
 # Semantic releases
 
-A push to `main` triggers this repository's GitHub Actions release workflow.
-Each job checks out the current tip with its full history. Python Semantic
-Release selects the next version from Conventional Commits since the last
-reachable release tag. If a bump is due, the workflow pushes the metadata
-commit and its annotated tag together in one atomic Git operation. If another
-push advances `main`, Git rejects the stale update and the next job processes
-the latest tip.
+A merged pull request into `main` triggers the GitHub Actions release workflow.
+The job checks out the current `main` with its full history and tags. It runs
+Python Semantic Release 10.7.0 in an isolated uv environment. Conventional
+Commits since the last reachable release tag determine the next version.
+When a bump is due, the job regenerates `CHANGELOG.md` and updates the package
+version in `pyproject.toml` and the root record in `uv.lock`.
 
 The workflow uses the repository's `GITHUB_TOKEN` with `contents: write`.
-Protected branch or tag rules must permit the release identity to push both
-refs. A failed job can be rerun from the Actions tab. Packages installed by Git
-URL can select the published tag.
+It publishes the release commit and annotated tag atomically, then confirms
+both remote object IDs. Branch and tag rules must permit the release identity
+to update both refs. If `main` moves or the tag already exists, inspect the
+remote refs and rerun the job from Actions. Each rerun starts from the current
+tip. After a successful publication, rerunning prints the no-version result
+when no further bump is due. Git URL installations can select the published tag.
 
 ## Optional local rehearsal
 
@@ -53,19 +55,18 @@ Unrelated untracked files are retained and excluded from the release commit.
 
 ## Automatic changelog
 
-The pre-commit hook regenerates `CHANGELOG.md` from committed history through
-[the template](../templates/CHANGELOG.md.j2). It shows pending commits under
-`Unreleased`, groups released commits by version and category, and excludes
-generated release commits. The curated notes through 0.5.3 are appended verbatim
-from [changelog history](changelog-history.md). Edit that source to correct older
-notes; manual changes to generated entries are overwritten.
+The merged-PR job owns the tracked `CHANGELOG.md`. It generates the file from
+committed history using [the template](../templates/CHANGELOG.md.j2). The
+template shows pending commits under `Unreleased`, groups released commits by
+version and category, and excludes generated release commits. The curated notes
+through 0.5.3 come from [changelog history](changelog-history.md).
 
-If generation changes the file, the hook stops without staging it. Review the
-result, stage `CHANGELOG.md`, and retry. The current commit is not in history
-until committed; its entry appears during release preparation or the next
-refresh. `--changelog` returns 1 when it updates the file or encounters an error,
-and 0 when unchanged. Refresh works on named feature branches and skips detached
-HEAD. During an unfinished release it preserves the prepared notes for recovery.
+For a preview in a disposable clone, use the local `--changelog` command above
+or run `uv run pre-commit run changelog --hook-stage manual --all-files`.
+The command returns 1 when it updates the file or encounters an error, and 0
+when unchanged. Refresh works on named feature branches and
+skips detached HEAD. During an unfinished release it preserves the prepared
+notes for recovery.
 
 ## Local recovery
 
