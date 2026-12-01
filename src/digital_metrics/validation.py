@@ -133,13 +133,6 @@ def arrow_decimal_confidence(scores: pd.Series) -> bool:
     return isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal
 
 
-def source_category_order(scores: pd.Series) -> bool:
-    """Source replay parses observed text, otherwise it retains pandas category order."""
-    return isinstance(scores.dtype, pd.CategoricalDtype) and not any(
-        isinstance(value, str) for value in scores.unique()
-    )
-
-
 def binary_confidence(scores: pd.Series) -> bool:
     """Identify numeric byte spellings stored in Arrow or as Python objects."""
     dtype = scores.dtype

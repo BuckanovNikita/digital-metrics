@@ -500,3 +500,72 @@ def test_ordered_categorical_preprocessing_preserves_source_comparison():
                 confidence_representation=mode,
             )
             assert prepared.predictions.source_row_id.tolist() == expected
+
+
+@pytest.mark.parametrize("ordered", [False, True])
+@pytest.mark.parametrize("peer", ["validation", "invalid_geometry", "outside", "requested_empty"])
+def test_source_category_decision_uses_geometry_valid_evaluation_population(ordered, peer):
+    truth, preds = populations([0.75, 0.25, "0.5"])
+    truth["split"] = "test"
+    preds.loc[2, "image_name"] = "peer"
+    if peer in ("validation", "invalid_geometry"):
+        truth = pd.concat([truth, truth.assign(image_name="peer", split="val")], ignore_index=True)
+    if peer == "invalid_geometry":
+        preds.loc[2, BOX] = [4, 4, 4, 4]
+    preds["confidence"] = pd.Categorical(
+        preds.confidence, categories=[0.75, 0.25, "0.5"], ordered=ordered
+    )
+    expected = [0, 1] if peer in ("validation", "requested_empty") else [1, 1]
+    scopes = [(["sample"], "test")]
+    if peer == "validation":
+        scopes.append((["sample", "peer"], None))
+    if peer == "requested_empty":
+        scopes = [(["sample", "peer"], None)]
+    for images, split in scopes:
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=images, split=split, confidence_representation="source"
+        )
+        (curve,) = dm.build_pr_observations(
+            prepared.ground_truth,
+            prepared.ap_predictions,
+            classes=["target"],
+            image_names=["sample"],
+            ap_method="continuous",
+        )
+        assert curve.tp == expected
+        assert curve.ap50 == (1.0 if expected[0] else 0.5)
+        if ordered and peer == "outside":
+            filtered = dm.prepare_evaluation(
+                truth,
+                preds,
+                images=images,
+                split=split,
+                confidence_representation="source",
+                conf_threshold=0.25,
+            )
+            assert filtered.predictions.source_row_id.tolist() == ["high"]
+
+
+@pytest.mark.parametrize("storage", ["ordered", "unordered", "object"])
+def test_source_ap_parses_strings_without_changing_byte_peers(storage):
+    truth, preds = populations([b"0.95", b"8e-1", "0.5"])
+    truth = pd.concat([truth, truth.assign(instance_label="other")], ignore_index=True)
+    preds.loc[2, "instance_label"] = "other"
+    values = preds.confidence.tolist()
+    preds["confidence"] = (
+        pd.Series(values, dtype=object)
+        if storage == "object"
+        else pd.Categorical(values, categories=values, ordered=storage == "ordered")
+    )
+    original = preds.copy(deep=True)
+    for mode, expected in (("source", [1, 1]), ("normalized", [0, 1])):
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=["sample"], confidence_representation=mode
+        )
+        result = score(prepared, 0.0)
+        curve = next(curve for curve in result.pr_curves if curve.class_name == "target")
+        assert curve.tp == expected
+        assert curve.ap50 == (1.0 if expected[0] else 0.5)
+        if mode == "source":
+            assert prepared.ap_predictions.confidence.tolist() == [b"0.95", b"8e-1", 0.5]
+        pd.testing.assert_frame_equal(prepared.source_predictions[original.columns], original)

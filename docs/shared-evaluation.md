@@ -182,7 +182,11 @@ including when their lexical and numeric orders differ. Direct AP uses the
 declared pandas category order for all categorical columns, including unordered
 categoricals. Default preparation ranks their numeric values. Source preparation
 retains the declared order unless an observed score is a string, in which case
-it ranks the parsed numeric values to reproduce CY’s string-score correction.
+it converts each string to a float in an object column. Peer values retain
+their original types, including byte spellings. The choice uses geometry-valid rows
+from all supplied ground-truth images and explicitly requested images before
+split selection. A replay of one split therefore uses the same representation
+as a replay of the full evaluation with the same source frames.
 For ordered numeric categoricals, a source-mode preprocessing threshold equal
 to a category uses the declared category order too.
 

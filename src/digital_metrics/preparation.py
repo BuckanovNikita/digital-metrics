@@ -16,10 +16,8 @@ from .validation import (
     AP_CONFIDENCE_ORDER,
     BBOX_COLS,
     arrow_decimal_confidence,
-    binary_confidence,
     normalize_image_ids,
     numeric_confidence,
-    source_category_order,
     validate_dataframes,
     validate_iou,
     validate_option,
@@ -103,6 +101,32 @@ def _prediction_geometry(predictions: pd.DataFrame) -> tuple[pd.DataFrame, dict[
     return numeric, excluded
 
 
+def _source_ap_scores(
+    scores: pd.Series,
+    image_names: pd.Series,
+    ground_truth_images: pd.Series,
+    requested_images: pd.Series,
+) -> pd.Series:
+    """Parse only string scores, preserving the original representation of peer values."""
+    if pd.api.types.is_numeric_dtype(scores.dtype):
+        return scores
+    observed = scores
+    if isinstance(scores.dtype, pd.CategoricalDtype):
+        # Decide once across geometry-valid evaluation rows. A split is a view
+        # of this population; an unrelated prediction cannot change its order.
+        observed = scores[
+            image_names.isin(ground_truth_images) | image_names.isin(requested_images)
+        ]
+    if not any(isinstance(value, str) for value in observed):
+        return scores
+    return pd.Series(
+        [float(value) if isinstance(value, str) else value for value in scores],
+        index=scores.index,
+        name=scores.name,
+        dtype=object,
+    )
+
+
 def prepare_evaluation(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
@@ -154,22 +178,20 @@ def prepare_evaluation(
         nms_iou_threshold=nms_iou_threshold,
     )
     operating = ap_preds
-    if (
-        not preserve_dtype
-        and conf_threshold is not None
-        and arrow_decimal_confidence(ap_preds["confidence"])
-    ):
+    source_ap_scores = None
+    if preserve_dtype:
+        source_ap_scores = _source_ap_scores(
+            src_preds.loc[ap_preds.index, "confidence"],
+            ap_preds["image_name"],
+            src_gt["image_name"],
+            scope["image_name"],
+        )
+        if conf_threshold is not None and isinstance(source_ap_scores.dtype, pd.CategoricalDtype):
+            operating = ap_preds.assign(confidence=source_ap_scores)
+    elif conf_threshold is not None and arrow_decimal_confidence(ap_preds["confidence"]):
         # Python Decimal compares to the exact float threshold. Arrow's native
         # comparison promotes both operands to double in source mode.
         operating = ap_preds.assign(confidence=ap_preds["confidence"].astype(object))
-    elif (
-        preserve_dtype
-        and conf_threshold is not None
-        and isinstance(src_preds["confidence"].dtype, pd.CategoricalDtype)
-    ):
-        original = src_preds.loc[ap_preds.index, "confidence"]
-        if source_category_order(original):
-            operating = ap_preds.assign(confidence=original)
     kept = processor.process(operating)
     if isinstance(kept["confidence"].dtype, pd.CategoricalDtype):
         # Return the numeric operating scores after applying the categorical filter.
@@ -188,13 +210,11 @@ def prepare_evaluation(
     prepared_preds = prepared_preds[prepared_preds["source_row_id"].isin(scoped_ids)].copy()
     ap_preds = ap_preds[ap_preds["source_row_id"].isin(scoped_ids)].copy()
 
-    source_scores = src_preds.loc[ap_preds.index, "confidence"]
     ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
-    if preserve_dtype:
-        if source_category_order(source_scores) or binary_confidence(source_scores):
-            ap_preds["confidence"] = source_scores
-    elif isinstance(source_scores.dtype, pd.CategoricalDtype) or arrow_decimal_confidence(
-        source_scores
+    if source_ap_scores is not None:
+        ap_preds["confidence"] = source_ap_scores.loc[ap_preds.index]
+    elif isinstance(src_preds["confidence"].dtype, pd.CategoricalDtype) or arrow_decimal_confidence(
+        src_preds["confidence"]
     ):
         keys = ap_preds["confidence"]
         rounded = keys.astype(float)
@@ -204,9 +224,12 @@ def prepare_evaluation(
             # Preserve exact numeric values. AP refines the historical float64
             # permutation within each class when rounding collapses unequal keys.
             ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
-    elif isinstance(source_scores.dtype, pd.ArrowDtype) and source_scores.dtype.kind == "f":
+    elif (
+        isinstance(ap_preds["confidence"].dtype, pd.ArrowDtype)
+        and ap_preds["confidence"].dtype.kind == "f"
+    ):
         # Normalize AP after preprocessing so narrow filters keep source precision.
-        ap_preds["confidence"] = source_scores.astype(float)
+        ap_preds["confidence"] = ap_preds["confidence"].astype(float)
 
     duplicates: list[int] = []
     if deduplicate:
