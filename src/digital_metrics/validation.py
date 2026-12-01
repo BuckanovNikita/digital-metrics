@@ -133,12 +133,17 @@ def arrow_decimal_confidence(scores: pd.Series) -> bool:
     return isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal
 
 
-def binary_confidence(scores: pd.Series) -> bool:
-    """Identify numeric byte spellings stored in Arrow or as Python objects."""
+def confidence_spellings(scores: pd.Series) -> str:
+    """Identify text or byte spellings without changing the array used to sort rows."""
     dtype = scores.dtype
     if isinstance(dtype, pd.ArrowDtype):
-        return dtype.type is bytes
-    return dtype.kind in "OS" and pd.api.types.infer_dtype(scores) == "bytes"
+        if dtype.type is bytes:
+            return "bytes"
+    elif dtype.kind in "OS":
+        # infer_dtype on a sparse Series describes its container. Inspect the
+        # actual values, including any fill values present in this population.
+        return pd.api.types.infer_dtype(scores.to_numpy(dtype=object))
+    return "string" if pd.api.types.is_string_dtype(scores) else "numeric"
 
 
 def numeric_confidence(

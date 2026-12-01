@@ -213,9 +213,9 @@ def prepare_evaluation(
     ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
     if source_ap_scores is not None:
         ap_preds["confidence"] = source_ap_scores.loc[ap_preds.index]
-    elif isinstance(src_preds["confidence"].dtype, pd.CategoricalDtype) or arrow_decimal_confidence(
-        src_preds["confidence"]
-    ):
+    elif isinstance(
+        src_preds["confidence"].dtype, (pd.CategoricalDtype, pd.SparseDtype)
+    ) or arrow_decimal_confidence(src_preds["confidence"]):
         keys = ap_preds["confidence"]
         rounded = keys.astype(float)
         if rounded.nunique() == keys.nunique():

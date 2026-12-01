@@ -178,7 +178,9 @@ Equal scores retain their historical relative order.
 Direct `compute_map` and `build_pr_observations` retain the original pandas
 text order inside a numeric tie. For text values that differ numerically, the
 larger value ranks first. Direct AP ranks byte strings by their raw spellings,
-including when their lexical and numeric orders differ. Direct AP uses the
+including when their lexical and numeric orders differ. Sparse object columns
+follow the same rule for byte spellings and keep their pandas ordering within
+ties. Normalized preparation ranks their numeric values. Direct AP uses the
 declared pandas category order for all categorical columns, including unordered
 categoricals. Default preparation ranks their numeric values. Source preparation
 retains the declared order unless an observed score is a string, in which case

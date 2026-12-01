@@ -569,3 +569,62 @@ def test_source_ap_parses_strings_without_changing_byte_peers(storage):
         if mode == "source":
             assert prepared.ap_predictions.confidence.tolist() == [b"0.95", b"8e-1", 0.5]
         pd.testing.assert_frame_equal(prepared.source_predictions[original.columns], original)
+
+
+@pytest.mark.parametrize("fill", [np.nan, b"8e-1"])
+@pytest.mark.parametrize("peer", ["absent", "valid", "invalid"])
+def test_sparse_byte_confidence_preserves_the_public_ap_order(fill, peer):
+    truth, preds = populations([b"0.95", b"8e-1", "0.5"])
+    truth["split"] = "test"
+    if peer == "absent":
+        preds = preds.iloc[:2].copy()
+    else:
+        truth = pd.concat([truth, truth.assign(image_name="peer", split="val")], ignore_index=True)
+        preds.loc[2, "image_name"] = "peer"
+        if peer == "invalid":
+            preds.loc[2, BOX] = [4, 4, 4, 4]
+    preds["confidence"] = pd.Series(preds.confidence, dtype=pd.SparseDtype(object, fill))
+    for mode in ("direct", "normalized", "source"):
+        if mode == "direct":
+            ap = preds[preds.image_name == "sample"]
+        else:
+            prepared = dm.prepare_evaluation(
+                truth, preds, images=["sample"], split="test", confidence_representation=mode
+            )
+            ap = prepared.ap_predictions
+        (curve,) = dm.build_pr_observations(
+            truth, ap, classes=["target"], image_names=["sample"], ap_method="continuous"
+        )
+        if mode == "normalized":
+            assert (curve.confidence, curve.tp, curve.ap50) == ([0.95, 0.8], [0, 1], 0.5)
+        else:
+            assert (curve.confidence, curve.tp, curve.ap50) == ([0.8, 0.95], [1, 1], 1.0)
+
+
+@pytest.mark.parametrize("kind", ["bytes", "text", "decimal"])
+def test_sparse_ap_retains_the_released_permutation_within_numeric_ties(kind):
+    truth, preds = _tied_text_population(object, identical_spellings=False)
+    convert = {"bytes": str.encode, "text": str, "decimal": Decimal}[kind]
+    values = preds.confidence.map(convert)
+    scores = pd.Series(values, dtype=pd.SparseDtype(object, values.iloc[0]))
+    preds["confidence"] = scores
+    for mode in ("direct", "normalized", "source"):
+        if mode == "direct":
+            ap = preds
+            expected = scores
+        else:
+            ap = dm.prepare_evaluation(
+                truth, preds, images=["sample"], confidence_representation=mode
+            ).ap_predictions
+            if mode == "normalized":
+                expected = scores.astype(float)
+            elif kind == "text":
+                expected = pd.Series(list(map(float, scores)), dtype=object)
+            else:
+                expected = scores
+        (curve,) = dm.build_pr_observations(
+            truth, ap, classes=["target"], image_names=["sample"], ap_method="continuous"
+        )
+        rank = expected.sort_values(ascending=False).index.tolist().index(2) + 1
+        assert curve.tp.index(1) + 1 == rank
+        assert curve.ap50 == float(np.float32(1 / rank))

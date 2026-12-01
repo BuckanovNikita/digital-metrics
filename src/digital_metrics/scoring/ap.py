@@ -16,7 +16,7 @@ from ..matching import (
 from ..types import Metrics
 from ..validation import (
     AP_CONFIDENCE_ORDER,
-    binary_confidence,
+    confidence_spellings,
     normalize_image_ids,
     numeric_confidence,
     validate_dataframes,
@@ -61,13 +61,14 @@ def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
         return ordered.assign(confidence=ordered["confidence"].astype(object)).sort_values(
             "confidence", ascending=False, kind="stable"
         )
-    if isinstance(scores.dtype, pd.CategoricalDtype) or binary_confidence(scores):
+    spellings = confidence_spellings(scores)
+    if isinstance(scores.dtype, pd.CategoricalDtype) or spellings == "bytes":
         # The direct API honors raw byte or categorical order. Parse only
         # after sorting so the reported confidence values remain numeric.
         ordered = predictions.sort_values("confidence", ascending=False)
         return ordered.assign(confidence=numeric_confidence(ordered["confidence"]))
     # Retain historical text ordering across equal numeric keys.
-    preserve_ties = pd.api.types.is_string_dtype(scores)
+    preserve_ties = spellings == "string"
     if preserve_ties:
         predictions = predictions.sort_values("confidence", ascending=False)
     return predictions.assign(confidence=numeric_confidence(predictions["confidence"])).sort_values(
