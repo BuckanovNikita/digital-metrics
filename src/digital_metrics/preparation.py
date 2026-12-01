@@ -15,6 +15,7 @@ from .scoring import ConfidenceOptimization
 from .validation import (
     BBOX_COLS,
     normalize_image_ids,
+    numeric_confidence,
     validate_dataframes,
     validate_iou,
     validate_option,
@@ -131,7 +132,7 @@ def prepare_evaluation(
     src_preds = src_preds.reset_index(drop=True)
     numeric, excluded_preds = _prediction_geometry(src_preds)
     validate_dataframes(numeric, src_gt)
-    numeric["confidence"] = numeric["confidence"].astype(float)
+    numeric["confidence"] = numeric_confidence(numeric["confidence"], prepare=True)
     ap_preds = numeric[~numeric["source_row_id"].isin(excluded_preds)].copy()
     processor = PredictionPreprocessor(
         conf_threshold=conf_threshold,

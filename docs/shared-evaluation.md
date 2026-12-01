@@ -152,7 +152,18 @@ then assigns prepared indices within the selected split.
 `ground_truth` optionally deduplicates boxes per image. `ap_predictions` retains
 valid geometry before confidence filtering and NMS. `predictions` applies
 `conf_threshold`, `nms_containment_threshold` and `nms_iou_threshold` through the
-native preprocessor. `reason_counts` counts excluded source occurrences. Geometry
+native preprocessor. Numeric strings such as `8e-1` and `0.9_5` are parsed as
+Python floats. Decimal, Fraction and extended-precision floating scores retain
+their precision for preprocessing thresholds, NMS priority and AP ranking.
+Preprocessing compares floating columns (including nullable floats) in their
+supplied dtype, so the representable float32 value for 0.7 passes a Python
+threshold of 0.7. Equal NMS scores keep input order. When a disjoint FP just
+below 0.5 precedes a TP just above 0.5, the TP ranks first even if both scores
+display as 0.5 in the PR samples. Match records, calibration and PR sample scores use
+their established float representation. Source rows retain the supplied score
+objects and spellings.
+
+`reason_counts` counts excluded source occurrences. Geometry
 reasons, in priority order, are `invalid_geometry:missing`,
 `invalid_geometry:nonnumeric`, `invalid_geometry:nonfinite`,
 `invalid_geometry:reversed_corners` and `invalid_geometry:zero_area`.

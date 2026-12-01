@@ -1,0 +1,240 @@
+"""Scientific confidence decisions and source occurrence identity at the frame boundary."""
+
+from decimal import Decimal
+from fractions import Fraction
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import digital_metrics as dm
+from digital_metrics.preprocess import apply_nms, filter_by_confidence
+
+LOW = "0.499999999999999999"
+HIGH = "0.500000000000000001"
+BOX = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
+
+
+def populations(scores):
+    truth = pd.DataFrame(
+        [["sample", "target", 10, 10, 20, 20]], columns=["image_name", "instance_label", *BOX]
+    )
+    preds = pd.concat([truth] * len(scores), ignore_index=True)
+    preds.loc[0, BOX] = [0, 0, 5, 5]
+    if len(scores) == 3:
+        preds.loc[2, BOX] = [25, 25, 30, 30]
+    preds["confidence"] = scores
+    preds["source_row_id"] = ["low", "high", "text"][: len(scores)]
+    preds["aux"] = ["first", "second", "third"][: len(scores)]
+    return truth, preds
+
+
+def score(prepared, threshold):
+    return dm.evaluate_fixed(
+        prepared.ground_truth,
+        prepared.predictions,
+        prepared.ap_predictions,
+        classes=["target"],
+        thresholds={"target": threshold},
+        iou_threshold=0.5,
+        matching_strategy="iou_prior",
+        ap_method="continuous",
+    )
+
+
+@pytest.mark.parametrize(
+    ("scores", "threshold", "kept", "tp", "fp", "fitted"),
+    [
+        pytest.param(
+            [Decimal(LOW), Decimal(HIGH)], 0.5, ["high"], [1, 1], [0, 1], 0.5, id="decimal"
+        ),
+        pytest.param(
+            [Fraction(LOW), Fraction(HIGH)], 0.5, ["high"], [1, 1], [0, 1], 0.5, id="fraction"
+        ),
+        pytest.param(
+            [Decimal(LOW), Fraction(HIGH), "1e-1"],
+            0.5,
+            ["high"],
+            [1, 1, 1],
+            [0, 1, 2],
+            0.5,
+            id="mixed",
+        ),
+        pytest.param(["8e-1", "0.95"], 0.85, ["high"], [1, 1], [0, 1], 0.95, id="strings"),
+        pytest.param(["8e-1", "0.9_5"], 0.85, ["high"], [1, 1], [0, 1], 0.95, id="underscore"),
+        pytest.param([0.8, 0.95], 0.85, ["high"], [1, 1], [0, 1], 0.95, id="float"),
+        pytest.param([0.5, 0.5], 0.5, ["low", "high"], [0, 1], [1, 1], 0.5, id="equal"),
+    ],
+)
+def test_prepared_filter_ap_calibration_and_lineage(scores, threshold, kept, tp, fp, fitted):
+    truth, preds = populations(scores)
+    original = preds.copy()
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=threshold)
+    fixed = score(prepared, threshold)
+    (curve,) = fixed.pr_curves
+    assert (curve.tp, curve.fp) == (tp, fp)
+    assert curve.ap50 == fixed.metrics["target"].ap50 == (1.0 if tp[0] else 0.5)
+    assert curve.confidence == sorted(map(float, scores), reverse=True)
+    assert prepared.predictions.source_row_id.tolist() == kept
+    assert dm.calibrate_frames(prepared, classes=["target"], matching_strategy="iou_prior") == {
+        "target": fitted
+    }
+    rows = dm.project_evidence(prepared, fixed, thresholds={"target": threshold}).rows
+    rows = rows[rows.row_type == "predict"]
+    pd.testing.assert_frame_equal(
+        rows[original.columns].reset_index(drop=True), original, check_dtype=False
+    )
+    assert rows[rows.prepared_index.notna()].source_row_id.tolist() == kept
+    assert rows.evaluation_status.tolist() == [
+        ("TP" if key == "high" else "FP") if key in kept else "excluded"
+        for key in preds.source_row_id
+    ]
+    pd.testing.assert_frame_equal(preds, original)
+
+
+@pytest.mark.parametrize(
+    ("scores", "winner"),
+    [
+        ([Decimal(LOW), Decimal(HIGH)], "high"),
+        ([Fraction(LOW), Fraction(HIGH)], "high"),
+        ([Decimal(LOW), Fraction(HIGH), "5e-1"], "high"),
+        ([Decimal("0." + "4" * 36 + "1"), Decimal("0." + "4" * 36 + "2")], "high"),
+        (["8e-1", "0.9_5"], "high"),
+        ([0.8, 0.95], "high"),
+        ([Fraction(1, 2), "0.5", Decimal("0.50")], "low"),
+    ],
+)
+def test_identical_box_nms_selects_source_occurrence(scores, winner):
+    truth, preds = populations(scores)
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], nms_containment_threshold=0.9)
+    assert prepared.predictions.source_row_id.tolist() == [winner]
+    assert prepared.excluded_predictions == {
+        key: "prediction_preprocessing" for key in preds.source_row_id if key != winner
+    }
+    assert prepared.ap_predictions.source_row_id.tolist() == preds.source_row_id.tolist()
+    evidence = dm.project_evidence(prepared, score(prepared, 0.0), thresholds={"target": 0.0})
+    assert [row["pred_source_row_id"] for row in evidence.after] == [winner]
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).nmant <= 52, reason="platform has binary64 long double")
+def test_extended_float_preparation_keeps_distinct_scores():
+    low = np.nextafter(np.longdouble(0.5), 0)
+    high = np.nextafter(np.longdouble(0.5), 1)
+    truth, preds = populations(np.array([low, high], dtype=np.longdouble))
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=0.5)
+    assert prepared.predictions.source_row_id.tolist() == ["high"]
+    assert score(prepared, 0.5).pr_curves[0].tp == [1, 1]
+
+
+def test_direct_scoring_and_preprocessing_use_numeric_keys_and_return_source_rows():
+    truth, preds = populations(["8e-1", "0.9_5"])
+    original = preds.copy()
+    (curve,) = dm.build_pr_observations(
+        truth,
+        preds,
+        classes=["target"],
+        image_names=["sample"],
+        matching_strategy="iou_prior",
+        ap_method="continuous",
+    )
+    assert (curve.ap50, curve.tp, curve.fp) == (1.0, [1, 1], [0, 1])
+    filtered = filter_by_confidence(preds, 0.85)
+    pd.testing.assert_frame_equal(filtered, original.iloc[[1]])
+    overlapping = preds.copy()
+    overlapping.loc[:, BOX] = [10, 10, 20, 20]
+    pd.testing.assert_frame_equal(apply_nms(overlapping, 0.9, 1.01), overlapping.iloc[[1]])
+    pd.testing.assert_frame_equal(preds, original)
+
+
+@pytest.mark.parametrize("invalid", [Decimal("1.00000000000000000001"), Fraction(-1, 10**400)])
+def test_exact_confidence_outside_probability_range_fails_on_source_row(invalid):
+    truth, preds = populations([0.5, invalid])
+    preds.loc[1, BOX] = [10, 10, 7, 7]
+    with pytest.raises(ValueError, match="confidence"):
+        dm.prepare_evaluation(truth, preds, images=["sample"])
+
+
+def test_direct_object_scores_preserve_documented_pandas_ap_tie_order():
+    scores = pd.Series(([0.5, 0.75, 1.0, 1.0, 0.5] * 8), dtype=object)
+    truth, pair = populations([0.0, 1.0])
+    preds = pd.concat([pair.iloc[[0]]] * len(scores), ignore_index=True)
+    preds["confidence"] = scores
+    preds.loc[2, BOX] = [10, 10, 20, 20]
+    (curve,) = dm.build_pr_observations(truth, preds, classes=["target"], image_names=["sample"])
+    expected = scores.sort_values(ascending=False).index.tolist().index(2)
+    assert curve.tp.index(1) == expected
+
+
+def test_categorical_exact_scores_rank_by_value():
+    truth, preds = populations(pd.Categorical([Decimal(LOW), Decimal(HIGH)]))
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=0.5)
+    assert prepared.predictions.source_row_id.tolist() == ["high"]
+    assert score(prepared, 0.5).pr_curves[0].tp == [1, 1]
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).nmant <= 52, reason="platform has binary64 long double")
+def test_mixed_extended_float_compares_with_exact_python_scores():
+    high = np.nextafter(np.longdouble(0.5), 1)
+    scores = pd.Series([Decimal("0.5"), high, Fraction(1, 2)], dtype=object)
+    truth, preds = populations(scores)
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], nms_containment_threshold=0.9)
+    assert prepared.predictions.source_row_id.tolist() == ["high"]
+
+
+@pytest.mark.parametrize(
+    ("dtype", "threshold"),
+    [
+        ("float16", 0.9),
+        ("float32", 0.7),
+        ("Float32", 0.7),
+        ("Float64", 0.7),
+    ],
+)
+def test_preparation_compares_float_threshold_in_source_dtype(dtype, threshold):
+    scalar = np.dtype(dtype.lower()).type
+    nominal = scalar(threshold)
+    scores = pd.Series(
+        [np.nextafter(nominal, scalar(0)), nominal, np.nextafter(nominal, scalar(1))],
+        dtype=dtype,
+    )
+    truth, preds = populations(scores)
+    preds["source_row_id"] = ["below", "nominal", "above"]
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=threshold)
+    assert prepared.predictions.source_row_id.tolist() == ["nominal", "above"]
+    assert prepared.excluded_predictions == {"below": "prediction_preprocessing"}
+    pd.testing.assert_series_equal(prepared.source_predictions.confidence, preds.confidence)
+    pd.testing.assert_series_equal(prepared.ap_predictions.confidence, preds.confidence)
+    fixed = score(prepared, 0)
+    (curve,) = fixed.pr_curves
+    assert (curve.tp, curve.fp) == ([0, 1, 1], [1, 1, 2])
+    evidence = dm.project_evidence(prepared, fixed, thresholds={"target": 0.0})
+    assert [(row["pred_source_row_id"], row["status"]) for row in evidence.after] == [
+        ("nominal", "TP"),
+        ("above", "FP"),
+    ]
+    # Fixed scoring slices float-valued match records after preprocessing.
+    fixed_at_nominal = score(prepared, threshold)
+    evidence = dm.project_evidence(prepared, fixed_at_nominal, thresholds={"target": threshold})
+    fixed_ids = [
+        record["pred_source_row_id"] for record in evidence.after if record["pred_source_row_id"]
+    ]
+    assert fixed_ids == (["nominal", "above"] if float(nominal) >= threshold else ["above"])
+    assert dm.calibrate_frames(prepared, classes=["target"], matching_strategy="iou_prior") == {
+        "target": float(nominal)
+    }
+
+
+@pytest.mark.parametrize(("scalar", "threshold"), [(np.float16, 0.9), (np.float32, 0.7)])
+def test_numeric_text_beside_narrow_float_preserves_preprocessing_comparison(scalar, threshold):
+    values = pd.Series([scalar(threshold), "1e-1"], dtype=object)
+    truth, preds = populations(values)
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], conf_threshold=threshold)
+    assert prepared.predictions.source_row_id.tolist() == ["low"]
+    assert prepared.source_predictions.confidence.tolist() == values.tolist()
+    # A parsed binary64 score can outrank the stored narrow score even when
+    # their difference disappears if the peer is cast down for comparison.
+    preds["confidence"] = pd.Series([scalar(threshold), str(threshold)], dtype=object)
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
+    assert score(prepared, 0).pr_curves[0].tp == [1, 1]

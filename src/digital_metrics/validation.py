@@ -7,6 +7,9 @@ validate ground-truth / prediction DataFrames without importing each other.
 
 import math
 from collections.abc import Sequence
+from decimal import Decimal
+from fractions import Fraction
+from typing import SupportsFloat, SupportsIndex
 
 import numpy as np
 import pandas as pd
@@ -107,6 +110,40 @@ def validate_row_index(index: pd.Index, name: str) -> None:
         raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
 
 
+def _object_confidence(
+    value: str | bytes | SupportsFloat | SupportsIndex,
+) -> Decimal | Fraction | float:
+    if isinstance(value, (Decimal, Fraction)):
+        return value
+    if isinstance(value, np.longdouble) and np.isfinite(value):
+        # Extended NumPy floats do not compare directly with Decimal/Fraction.
+        return Fraction(*value.as_integer_ratio())
+    return float(value)
+
+
+def numeric_confidence(scores: pd.Series, *, prepare: bool = False) -> pd.Series:
+    """Parse decision keys, retaining the score dtype used for legacy AP ties."""
+    dtype = scores.dtype
+    if dtype.kind == "f" or (dtype.kind in "biu" and not prepare):
+        return scores
+    if dtype.kind == "O" and not isinstance(dtype, pd.StringDtype) and not scores.empty:
+        # NumPy narrow scalars also use their precision for threshold
+        # comparisons inside a mixed object column. Between scores, compare
+        # their represented values without rounding a higher-precision peer.
+        keys = [
+            value
+            if prepare and isinstance(value, (np.float16, np.float32))
+            else _object_confidence(value)
+            for value in scores
+        ]
+        # Preserve the ordinary prepared float64 and direct object AP tie orders.
+        as_float = prepare and all(isinstance(value, float) for value in keys)
+        return pd.Series(
+            keys, index=scores.index, dtype=float if as_float else object, name=scores.name
+        )
+    return scores.astype(float)
+
+
 def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
     """Validate the prediction and ground-truth DataFrames before scoring.
 
@@ -156,8 +193,8 @@ def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
         if not np.isfinite(coordinates).all():
             raise ValueError(f"{name} boxes must have complete finite coordinates.")
     try:
-        confidences = preds_df["confidence"].to_numpy(dtype=float)
+        confidences = numeric_confidence(preds_df["confidence"])
     except (TypeError, ValueError) as exc:
         raise ValueError("Predictions confidence must be numeric and finite.") from exc
-    if not np.isfinite(confidences).all() or ((confidences < 0) | (confidences > 1)).any():
+    if not confidences.between(0, 1).all():
         raise ValueError("Predictions confidence must be numeric and finite.")

@@ -14,7 +14,12 @@ from ..matching import (
     compute_iou_matrix,
 )
 from ..types import Metrics
-from ..validation import normalize_image_ids, validate_dataframes, validate_option
+from ..validation import (
+    normalize_image_ids,
+    numeric_confidence,
+    validate_dataframes,
+    validate_option,
+)
 
 _IOU_THRESHOLDS = [round(x, 2) for x in np.arange(0.50, 0.96, 0.05)]
 
@@ -234,7 +239,7 @@ def _compute_map_with_observations(
             # No GT for this class → AP stays NaN at every threshold (pre-filled).
             continue
 
-        pred_c = pred_c.sort_values(by="confidence", ascending=False)
+        pred_c = pred_c.sort_values(by="confidence", ascending=False, key=numeric_confidence)
         pred_boxes = pred_c[[x1, y1, x2, y2]].values.astype(np.float32)
         pred_img_ids = pred_c["image_name"].values
 
