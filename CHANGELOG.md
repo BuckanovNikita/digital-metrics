@@ -3,6 +3,25 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.9.1 (2026-12-02)
+
+### Bug Fixes
+
+- compare compact confidence scores at exact precision (`e6b3b67`)
+
+- preserve multiprecision real confidence decisions (`a355666`)
+
+
+### Continuous Integration
+
+- isolate skipped pull requests from release concurrency
+
+  Refs #26 (`a19aa8e`)
+
+- publish digital-metrics releases after merged pull requests
+
+  Refs #26 (`d27c7c6`)
+
 ## v0.9.0 (2026-12-02)
 
 ### Features
