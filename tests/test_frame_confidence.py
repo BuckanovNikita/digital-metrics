@@ -702,3 +702,104 @@ def test_normalized_ap_chooses_tie_order_in_scored_population(
         prepared = dm.prepare_evaluation(full_truth, inputs, images=images)
         (curve,) = dm.build_pr_observations(truth, prepared.ap_predictions, **options)
         assert curve == expected
+
+
+@pytest.mark.parametrize("kind", ["sympy-rational", "sympy-float", "mpmath"])
+@pytest.mark.parametrize("representation", ["source", "normalized"])
+def test_multiprecision_real_confidence(kind, representation):
+    if kind == "mpmath":
+        mp = pytest.importorskip("mpmath").mp.clone()
+        mp.dps = 50
+        values = [mp.mpf(s) for s in (LOW, HIGH)]
+    else:
+        sympy = pytest.importorskip("sympy")
+        values = [
+            sympy.Rational(s) if kind == "sympy-rational" else sympy.Float(s, 50)
+            for s in (LOW, HIGH)
+        ]
+    truth, preds = populations(pd.Series(values, dtype=object))
+    options = dict(images=["sample"], confidence_representation=representation)
+    prepared = dm.prepare_evaluation(truth, preds, conf_threshold=0.5, **options)
+    (curve,) = score(prepared, 0.5).pr_curves
+    assert (curve.ap50, curve.tp, curve.fp) == (1.0, [1, 1], [0, 1])
+    assert prepared.predictions.source_row_id.tolist() == ["high"]
+    assert prepared.source_predictions.confidence.tolist() == values
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    nms = dm.prepare_evaluation(truth, preds, nms_containment_threshold=0.9, **options)
+    assert nms.predictions.source_row_id.tolist() == ["high"]
+
+
+def test_underflowed_binary_scores_rank_with_rational_peers():
+    mp = pytest.importorskip("mpmath").mp
+    tiny = mp.ldexp(mp.mpf(1), -(10**12))
+    truth, preds = populations(
+        pd.Series([tiny, Fraction(1, 2**2000), Decimal("1e-2000")], dtype=object)
+    )
+    prepared = dm.prepare_evaluation(
+        truth, preds, images=["sample"], confidence_representation="source"
+    )
+    (curve,) = score(prepared, 0).pr_curves
+    assert (curve.ap50, curve.tp, curve.fp) == (1.0, [1, 1, 1], [0, 1, 2])
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["high"]
+
+
+def test_multiprecision_real_true_ties_keep_object_order():
+    sympy = pytest.importorskip("sympy")
+    values = [sympy.Float(v, 50) for v in ("0.5", "0.75", "1", "1", "0.5")] * 8
+    scores = pd.Series(values, dtype=object)
+    truth, pair = populations([0.0, 1.0])
+    preds = pd.concat([pair.iloc[[0]]] * len(scores), ignore_index=True)
+    preds["confidence"] = scores
+    preds["source_row_id"] = [f"pred-{i}" for i in preds.index]
+    preds.loc[2, BOX] = [10, 10, 20, 20]
+    expected = (
+        pd.Series(list(map(float, scores)), dtype=object)
+        .sort_values(ascending=False)
+        .index.tolist()
+        .index(2)
+    )
+    for representation in ("source", "normalized"):
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=["sample"], confidence_representation=representation
+        )
+        assert score(prepared, 0).pr_curves[0].tp.index(1) == expected
+
+
+def test_mixed_scores_near_smallest_binary64_compare_exactly():
+    mp = pytest.importorskip("mpmath").mp.clone()
+    mp.prec = 200
+    high = mp.ldexp(1 + mp.ldexp(1, -70), -1075)
+    equal = Fraction(2**70 + 1, 2**1145)
+    low = Fraction(2**72 + 1, 2**1147)
+    truth, preds = populations(pd.Series([low, high], dtype=object))
+    for representation in ("source", "normalized"):
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=["sample"], confidence_representation=representation
+        )
+        assert score(prepared, 0).pr_curves[0].ap50 == 1
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["high"]
+    preds["confidence"] = pd.Series([high, equal], dtype=object)
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["low"]
+
+
+def test_compact_decimal_confidence_does_not_expand_its_exponent():
+    class CompactDecimal(Decimal):
+        def as_integer_ratio(self):
+            raise AssertionError("Expanded the compact decimal exponent")
+
+    mp = pytest.importorskip("mpmath").mp
+    binary = mp.ldexp(1, -(10**12))
+    truth, preds = populations(
+        pd.Series(
+            [binary, CompactDecimal("1e-301029995663"), CompactDecimal("1e-301029995665")],
+            dtype=object,
+        )
+    )
+    prepared = dm.prepare_evaluation(
+        truth, preds, images=["sample"], confidence_representation="source"
+    )
+    assert score(prepared, 0).pr_curves[0].tp == [1, 1, 1]
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["high"]
