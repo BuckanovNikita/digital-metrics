@@ -3,6 +3,12 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.9.0 (2026-12-02)
+
+### Features
+
+- average selected available AP observations (`251a10c`)
+
 ## v0.8.1 (2026-12-02)
 
 ### Bug Fixes
