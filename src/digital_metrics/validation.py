@@ -130,6 +130,12 @@ def prediction_confidence(scores: pd.Series) -> npt.NDArray[np.float32]:
         raise ValueError(message)
     if values.dtype.kind == "O" and not all(is_real_score_scalar(value) for value in values):
         raise ValueError(message)
+    na_conf = int(scores.isna().sum())
+    if na_conf:
+        raise ValueError(
+            f"Predictions 'confidence' column contains {na_conf} NA value(s); "
+            "every prediction must have a numeric confidence."
+        )
     try:
         with np.errstate(over="ignore", under="ignore"):
             result = values.astype(np.float32, copy=False)
@@ -169,12 +175,7 @@ def validated_prediction_scores(
     if missing_preds:
         raise ValueError(f"Predictions DataFrame is missing columns: {sorted(missing_preds)}")
 
-    na_conf = int(preds_df["confidence"].isna().sum())
-    if na_conf:
-        raise ValueError(
-            f"Predictions 'confidence' column contains {na_conf} NA value(s); "
-            "every prediction must have a numeric confidence."
-        )
+    scores = prediction_confidence(preds_df["confidence"])
     for name, frame in [("Ground-truth", gt_df), ("Predictions", preds_df)]:
         validate_row_index(frame.index, name)
         labels = frame["instance_label"]
@@ -195,4 +196,4 @@ def validated_prediction_scores(
             raise ValueError(f"{name} boxes must have ordered corners and positive area.")
         if not np.isfinite(coordinates).all():
             raise ValueError(f"{name} boxes must have complete finite coordinates.")
-    return prediction_confidence(preds_df["confidence"])
+    return scores

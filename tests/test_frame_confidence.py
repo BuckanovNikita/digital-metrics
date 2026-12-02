@@ -205,3 +205,14 @@ def test_boxed_invalid_score_is_rejected_by_match_and_frame(invalid):
     truth, preds = populations(pd.Series([invalid, 0.75], dtype=object))
     with pytest.raises(ValueError, match="confidence"):
         dm.prepare_evaluation(truth, preds, images=["sample"])
+
+
+def test_native_structured_column_rejected_before_missing_value_check():
+    truth, preds = populations(np.array([(0.75 + 0.5j,), (1j,)], dtype=[("score", "c8")]))
+    assert preds.confidence.dtype.kind == "V"
+    with pytest.raises(ValueError, match="confidence"):
+        filter_by_confidence(preds, 0.6)
+    with pytest.raises(ValueError, match="confidence"):
+        dm.prepare_evaluation(truth, preds, images=["sample"])
+    with pytest.raises(ValueError, match="confidence"):
+        dm.evaluate_fixed(truth, preds, preds, classes=["target"], thresholds={"target": 0.6})
