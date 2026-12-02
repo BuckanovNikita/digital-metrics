@@ -83,9 +83,7 @@ def _relationships(
     return result
 
 
-def _by_source(
-    relationships: list[Relationship], *, prediction: bool
-) -> dict[str, list[Relationship]]:
+def _by_source(relationships: list[Relationship], *, prediction: bool) -> dict[str, list[Relationship]]:
     result: dict[str, list[Relationship]] = defaultdict(list)
     for record in relationships:
         source_id = record["pred_source_row_id"] if prediction else record["gt_source_row_id"]
@@ -143,15 +141,9 @@ def _rows(
     rows["exclusion_reason"] = reasons
     rows["confidence_threshold"] = limits
     rows["is_below_threshold"] = below
-    rows["prepared_index"] = pd.Series(
-        [indices.get(key) for key in ids], index=rows.index, dtype=object
-    )
-    rows["matches_pre_threshold"] = pd.Series(
-        [pre.get(key, []) for key in ids], index=rows.index, dtype=object
-    )
-    rows["matches_post_threshold"] = pd.Series(
-        [post.get(key, []) for key in ids], index=rows.index, dtype=object
-    )
+    rows["prepared_index"] = pd.Series([indices.get(key) for key in ids], index=rows.index, dtype=object)
+    rows["matches_pre_threshold"] = pd.Series([pre.get(key, []) for key in ids], index=rows.index, dtype=object)
+    rows["matches_post_threshold"] = pd.Series([post.get(key, []) for key in ids], index=rows.index, dtype=object)
     return rows
 
 

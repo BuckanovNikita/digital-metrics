@@ -36,12 +36,8 @@ def test_comparison_population_and_progress() -> None:
     assert hasattr(dm, "compare_outcomes")
     truth, preds = populations()
     gt = truth.iloc[[0, 2]]
-    baseline = dm.evaluate_fixed(
-        gt, preds.iloc[[0]], preds.iloc[[0]], classes=["001", "left"], thresholds={}
-    )
-    candidate = dm.evaluate_fixed(
-        gt, preds.iloc[[2]], preds.iloc[[2]], classes=["001", "right"], thresholds={}
-    )
+    baseline = dm.evaluate_fixed(gt, preds.iloc[[0]], preds.iloc[[0]], classes=["001", "left"], thresholds={})
+    candidate = dm.evaluate_fixed(gt, preds.iloc[[2]], preds.iloc[[2]], classes=["001", "right"], thresholds={})
     events = []
     result = dm.compare_outcomes(
         baseline,
@@ -55,12 +51,8 @@ def test_comparison_population_and_progress() -> None:
     assert events == ["001", "left", "right", None]
     assert result.rows.class_name.tolist() == ["001", "left", "right", "pooled"]
     assert result.excluded.reason.tolist() == ["unknown_to_candidate", "unknown_to_baseline"]
-    assert (
-        result.methodology["pooled_classes"] == ["001"] and result.methodology["family_size"] == 2
-    )
-    assert (
-        result.rows.iloc[0].threshold_baseline == 0.75 and result.rows.iloc[0].precision_delta == -1
-    )
+    assert result.methodology["pooled_classes"] == ["001"] and result.methodology["family_size"] == 2
+    assert result.rows.iloc[0].threshold_baseline == 0.75 and result.rows.iloc[0].precision_delta == -1
     assert result.rows.iloc[-1].recall_delta == -1 and math.isnan(result.rows.iloc[-1].recall_p_bh)
     empty = dm.compare_outcomes(
         baseline,
@@ -124,9 +116,7 @@ def test_scientific_summaries_and_plot_alias(tmp_path) -> None:
         classes=["001", "other"],
         thresholds={},
     )
-    report = dm.summarize_matches(
-        [m for matches in fixed.matches.values() for m in matches], ["001", "other"]
-    )
+    report = dm.summarize_matches([m for matches in fixed.matches.values() for m in matches], ["001", "other"])
     assert report.by_class["001"].precision == 0.5 and report.micro.recall == 1
     assert report.macro.precision == 0.25 and report.weighted.precision == 0.5
     assert dm.pr_trace(fixed.pr_curves[1]).ap50 is None
@@ -185,9 +175,7 @@ def test_scopes_and_reindexed_occurrences() -> None:
         dm.prepare_evaluation(truth, preds, images=["a", "empty"], split="val")
     truth.loc[1, "split"] = "night"
     truth["source_row_id"] = ["first", "second", "sky"]
-    truth = pd.concat(
-        [truth, truth.iloc[[2]].assign(split="night", source_row_id="night-sky")], ignore_index=True
-    )
+    truth = pd.concat([truth, truth.iloc[[2]].assign(split="night", source_row_id="night-sky")], ignore_index=True)
     preds["source_row_id"] = ["high", "tied", "false", "invalid"]
     for split, expected in (("val", "first"), ("night", "second")):
         prepared = dm.prepare_evaluation(truth, preds, images=["a", "empty"], split=split)
@@ -218,9 +206,7 @@ def test_all_exclusions_and_one_sided_precision_have_observable_boundaries() -> 
     gt = pd.concat([truth.iloc[[0, 2]], extra], ignore_index=True)
     classes = ["001", "neither", "nopreds", "nothing", "left", "right"]
     baseline = dm.evaluate_fixed(gt, preds.iloc[:0], preds.iloc[:0], classes=classes, thresholds={})
-    candidate = dm.evaluate_fixed(
-        gt, preds.iloc[[0]], preds.iloc[[0]], classes=classes, thresholds={}
-    )
+    candidate = dm.evaluate_fixed(gt, preds.iloc[[0]], preds.iloc[[0]], classes=classes, thresholds={})
     events = []
     compared = dm.compare_outcomes(
         baseline,
@@ -289,13 +275,9 @@ def test_normalized_counts_and_authoritative_tied_pr_observations() -> None:
 
 def test_scoped_replay_preserves_global_prepared_prediction_indices() -> None:
     truth, preds = populations()
-    truth = pd.concat(
-        [truth.assign(image_name="val", split="val"), truth.assign(split="test")], ignore_index=True
-    )
+    truth = pd.concat([truth.assign(image_name="val", split="val"), truth.assign(split="test")], ignore_index=True)
     preds = pd.concat([preds.iloc[[0]].assign(image_name="val"), preds], ignore_index=True)
-    prepared = dm.prepare_evaluation(
-        truth, preds, images=["a", "empty"], split="test", nms_containment_threshold=0.9
-    )
+    prepared = dm.prepare_evaluation(truth, preds, images=["a", "empty"], split="test", nms_containment_threshold=0.9)
     assert prepared.predictions.index.tolist() == [1, 2]
     assert prepared.predictions.source_row_id.tolist() == ["pred:1", "pred:3"]
     assert prepared.source_predictions.source_row_id.tolist() == [
@@ -309,9 +291,7 @@ def test_scoped_replay_preserves_global_prepared_prediction_indices() -> None:
 def test_named_population_deduplicates_before_split() -> None:
     truth, preds = populations()
     gt = truth.iloc[[0, 0, 0]].assign(image_name=["a", "a", "b"], split=["train", "night", "night"])
-    prepared = dm.prepare_evaluation(
-        gt, preds.iloc[:0], images=["a", "b"], split="night", deduplicate=True
-    )
+    prepared = dm.prepare_evaluation(gt, preds.iloc[:0], images=["a", "b"], split="night", deduplicate=True)
     assert prepared.ground_truth.source_row_id.tolist() == ["gt:2"]
     assert prepared.excluded_ground_truth == {"gt:1": "duplicate_ground_truth"}
 
@@ -351,9 +331,7 @@ def test_multiindex_source_mapping_accepts_complete_tuples_and_rejects_missing_c
     )
     evidence = dm.project_evidence(indexed, result, thresholds={})
     assert evidence.after[0]["gt_index"] == ("a", 1) and evidence.after[0]["pred_index"] == ("a", 3)
-    broken = replace(
-        indexed, predictions=prep.predictions.set_axis(pd.MultiIndex.from_tuples([("a", None)]))
-    )
+    broken = replace(indexed, predictions=prep.predictions.set_axis(pd.MultiIndex.from_tuples([("a", None)])))
     with pytest.raises(ValueError, match="nonmissing"):
         dm.project_evidence(broken, result, thresholds={})
 
@@ -361,12 +339,8 @@ def test_multiindex_source_mapping_accepts_complete_tuples_and_rejects_missing_c
 def test_scored_outcomes_must_share_the_requested_image_scope() -> None:
     truth, preds = populations()
     gt = truth.iloc[[0, 2]]
-    baseline = dm.evaluate_fixed(
-        gt, preds.iloc[[0, 2]], preds.iloc[[0, 2]], classes=["001"], thresholds={}
-    )
-    candidate = dm.evaluate_fixed(
-        gt, preds.iloc[[0]], preds.iloc[[0]], classes=["001"], thresholds={}
-    )
+    baseline = dm.evaluate_fixed(gt, preds.iloc[[0, 2]], preds.iloc[[0, 2]], classes=["001"], thresholds={})
+    candidate = dm.evaluate_fixed(gt, preds.iloc[[0]], preds.iloc[[0]], classes=["001"], thresholds={})
     for images in (["a"], ["a", "empty", "a"]):
         with pytest.raises(ValueError, match="scope"):
             dm.compare_outcomes(

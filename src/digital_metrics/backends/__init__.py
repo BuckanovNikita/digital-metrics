@@ -4,7 +4,8 @@ Each backend is a heavy optional extra; ``torch`` is imported lazily inside the
 backend functions, so importing this package stays torch-free.
 """
 
-from .external import Backend, compute_detection_metrics
+from .external import compute_detection_metrics
+from .operating_points import Backend
 from .torchmetrics_metrics import compute_torchmetrics_metrics, find_torchmetrics_confidence
 from .ultralytics_metrics import (
     YoloMetrics,

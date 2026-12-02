@@ -11,9 +11,7 @@ BOX = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
 
 
 def populations(scores):
-    truth = pd.DataFrame(
-        [["sample", "target", 10, 10, 20, 20]], columns=["image_name", "instance_label", *BOX]
-    )
+    truth = pd.DataFrame([["sample", "target", 10, 10, 20, 20]], columns=["image_name", "instance_label", *BOX])
     preds = pd.concat([truth] * len(scores), ignore_index=True)
     preds.loc[0, BOX] = [0, 0, 5, 5]
     if len(scores) == 3:
@@ -46,13 +44,9 @@ def score(prepared, threshold):
         ([0.5, 0.500000001], 0.5, ["low", "high"], 0.5, 0.5),
     ],
 )
-def test_threshold_ap_calibration_and_evidence(
-    representation, scores, threshold, expected, fitted, ap
-):
+def test_threshold_ap_calibration_and_evidence(representation, scores, threshold, expected, fitted, ap):
     truth, preds = populations(scores)
-    prepared = dm.prepare_evaluation(
-        truth, preds, images=["sample"], confidence_representation=representation
-    )
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"], confidence_representation=representation)
     for frame in (prepared.predictions, prepared.ap_predictions):
         assert frame.confidence.dtype == np.dtype("float32")
         assert frame.confidence.tolist() == np.asarray(scores, dtype=np.float32).tolist()
@@ -67,9 +61,7 @@ def test_threshold_ap_calibration_and_evidence(
     assert rows.evaluation_status.tolist() == ["FP" if "low" in expected else "filtered", "TP"]
     assert dm.calibrate_frames(prepared, classes=["target"]) == {"target": fitted}
     (curve,) = fixed.pr_curves
-    direct = dm.build_pr_observations(
-        truth, preds, classes=["target"], image_names=["sample"], ap_method="continuous"
-    )
+    direct = dm.build_pr_observations(truth, preds, classes=["target"], image_names=["sample"], ap_method="continuous")
     assert direct == [curve]
     assert curve.confidence == sorted(np.asarray(scores, dtype=np.float32).tolist(), reverse=True)
     assert curve.ap50 == fixed.metrics["target"].ap50 == ap
@@ -112,14 +104,10 @@ def test_invalid_scores_fail_even_when_geometry_would_exclude_the_source_row(inv
         dm.prepare_evaluation(truth, preds, images=["sample"])
 
 
-@pytest.mark.parametrize(
-    "invalid", [None, np.inf, "bad", 1.1, np.complex64(0.5j), np.datetime64(0, "ns")]
-)
+@pytest.mark.parametrize("invalid", [None, np.inf, "bad", 1.1, np.complex64(0.5j), np.datetime64(0, "ns")])
 def test_direct_match_record_rejects_invalid_confidence(invalid):
     with pytest.raises(ValueError, match="confidence"):
-        dm.PredictMatch(
-            pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=invalid
-        )
+        dm.PredictMatch(pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=invalid)
 
 
 def test_direct_and_prepared_ap_rank_numeric_float32_within_class():
@@ -131,9 +119,7 @@ def test_direct_and_prepared_ap_rank_numeric_float32_within_class():
     preds["source_row_id"] = [f"pred:{i}" for i in range(len(values))]
     preds.loc[:, BOX] = [0, 0, 5, 5]
     preds.loc[13, BOX] = [10, 10, 20, 20]
-    ranked = preds.assign(confidence=np.asarray(values, np.float32)).sort_values(
-        "confidence", ascending=False
-    )
+    ranked = preds.assign(confidence=np.asarray(values, np.float32)).sort_values("confidence", ascending=False)
     expected_tp = (ranked.bbox_x_tl == 10).cumsum().clip(upper=1).tolist()
     for frame in (preds, dm.prepare_evaluation(truth, preds, images=["sample"]).ap_predictions):
         (curve,) = dm.build_pr_observations(
@@ -171,9 +157,7 @@ def test_assigning_match_confidence_preserves_float32_at_cutoff_and_calibration(
         slice_by_conf,
     )
 
-    match = dm.PredictMatch(
-        pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=1.0
-    )
+    match = dm.PredictMatch(pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=1.0)
     match.confidence = 0.7
     matches = {"target": [match]}
     rounded = float(np.float32(0.7))
@@ -196,9 +180,7 @@ def test_assigning_match_confidence_preserves_float32_at_cutoff_and_calibration(
     ],
 )
 def test_boxed_invalid_score_is_rejected_by_match_and_frame(invalid):
-    match = dm.PredictMatch(
-        pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=0.5
-    )
+    match = dm.PredictMatch(pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=0.5)
     with pytest.raises(ValueError, match="confidence"):
         match.confidence = invalid
     assert match.confidence == 0.5

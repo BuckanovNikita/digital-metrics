@@ -62,7 +62,7 @@ version and category, and excludes generated release commits. The curated notes
 through 0.5.3 come from [changelog history](changelog-history.md).
 
 For a preview in a disposable clone, use the local `--changelog` command above
-or run `uv run pre-commit run changelog --hook-stage manual --all-files`.
+or run `uv run --locked --no-sync prek run changelog --hook-stage manual --all-files`.
 The command returns 1 when it updates the file or encounters an error, and 0
 when unchanged. Refresh works on named feature branches and
 skips detached HEAD. During an unfinished release it preserves the prepared
@@ -93,3 +93,16 @@ A shared `digital-metrics-release.lock` directory under
 After a crash, inspect its `owner.json` and confirm that the recorded process
 has stopped before manually removing a stale lock. Do not remove attempt state
 until its changes have been inspected and completed or canceled manually.
+
+## Contributor verification
+
+Hooks select checks from relevant source, fixture, dependency and tool-config paths.
+Split changes into coherent task-owned commits; targeted `SKIP=<hook IDs>` is allowed
+for expensive intermediate checks, while final verification remains outstanding.
+Keep mechanical formatting fixes separate. Inspect hook auto-fixes and restage only
+owned hunks. Never use `--no-verify` or blanket skips to hide failures.
+
+After the final task commit, unset `SKIP` and run
+`uv run --locked --no-sync prek run --all-files`. Whole-project hooks also select relevant
+deleted inputs. Reuse successful evidence while its inputs remain unchanged; rerun
+affected checks after relevant changes.

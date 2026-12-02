@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 CORE_METRICS = ("precision", "recall", "f1_score", "ap50", "ap75", "ap50_95")
 
 # Metrics whose class average must ignore NaN (AP is NaN for classes absent from
-# the evaluated split — see the mAP notes in CLAUDE.md).
+# the evaluated split — see DOCS.md § Metric internals).
 _NAN_AWARE = ("ap50", "ap75", "ap50_95")
 
 # The confidence-interval PNGs get_dashboards writes into its output directory.
@@ -284,9 +284,7 @@ class ClearMLTracker:
     ) -> None:
         """Report the CI PNGs as images and the confusion matrix as a CM plot."""
         for metric in _CI_PLOT_METRICS if evaluation.metrics else ():
-            plot_path = os.path.join(
-                artifacts_dir, f"{metric}_confidence_intervals_{evaluation.suffix}.png"
-            )
+            plot_path = os.path.join(artifacts_dir, f"{metric}_confidence_intervals_{evaluation.suffix}.png")
             if os.path.exists(plot_path):
                 self._logger.report_image(
                     title="confidence_intervals",

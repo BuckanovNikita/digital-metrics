@@ -30,10 +30,7 @@ def _outcome(value: ScoredOutcome | FixedEvaluationResult) -> ScoredOutcome:
     if isinstance(value, ScoredOutcome):
         return value
     return ScoredOutcome(
-        {
-            name: ClassCounts(int(metric.tp), int(metric.fp), int(metric.fn))
-            for name, metric in value.metrics.items()
-        },
+        {name: ClassCounts(int(metric.tp), int(metric.fp), int(metric.fn)) for name, metric in value.metrics.items()},
         value.gt_status,
         value.pred_status,
     )
@@ -138,20 +135,14 @@ def _row(
         "tp_candidate": candidate_counts.tp if candidate_counts is not None else math.nan,
         "fp_candidate": candidate_counts.fp if candidate_counts is not None else math.nan,
         "fn_candidate": candidate_counts.fn if candidate_counts is not None else math.nan,
-        "precision_baseline": _precision(baseline_counts)
-        if baseline_counts is not None
-        else math.nan,
-        "precision_candidate": _precision(candidate_counts)
-        if candidate_counts is not None
-        else math.nan,
+        "precision_baseline": _precision(baseline_counts) if baseline_counts is not None else math.nan,
+        "precision_candidate": _precision(candidate_counts) if candidate_counts is not None else math.nan,
         "precision_delta": precision.delta,
         "precision_ci_lower": precision.ci_lower,
         "precision_ci_upper": precision.ci_upper,
         "precision_p_value": precision.p_value,
         "precision_p_bh": adjusted[0],
-        "precision_verdict": _verdict(
-            precision.delta, precision.p_value if is_pooled else adjusted[0], q
-        ),
+        "precision_verdict": _verdict(precision.delta, precision.p_value if is_pooled else adjusted[0], q),
         "recall_baseline": _recall(baseline_counts) if baseline_counts is not None else math.nan,
         "recall_candidate": _recall(candidate_counts) if candidate_counts is not None else math.nan,
         # The delta comes from McNemar's paired means, which is the test that decides the
@@ -161,9 +152,7 @@ def _row(
         "recall_ci_upper": recall_interval.ci_upper,
         "recall_p_value": recall_test.p_value,
         "recall_p_bh": adjusted[1],
-        "recall_verdict": _verdict(
-            recall_test.delta, recall_test.p_value if is_pooled else adjusted[1], q
-        ),
+        "recall_verdict": _verdict(recall_test.delta, recall_test.p_value if is_pooled else adjusted[1], q),
     }
 
 
@@ -212,13 +201,9 @@ def compare_outcomes(
     compared: list[str] = []
     excluded_rows: list[dict[str, str]] = []
     known_to_baseline = baseline_classes if baseline_classes is not None else set(baseline.counts)
-    known_to_candidate = (
-        candidate_classes if candidate_classes is not None else set(candidate.counts)
-    )
+    known_to_candidate = candidate_classes if candidate_classes is not None else set(candidate.counts)
 
-    display_classes = sorted(
-        set(baseline.counts) | set(candidate.counts) | known_to_baseline | known_to_candidate
-    )
+    display_classes = sorted(set(baseline.counts) | set(candidate.counts) | known_to_baseline | known_to_candidate)
     for class_name in display_classes:
         reason = _exclusion_reason(
             class_name,
@@ -269,12 +254,8 @@ def compare_outcomes(
         rows.append(
             _row(
                 class_name,
-                baseline.counts.get(class_name, ClassCounts())
-                if class_name in known_to_baseline
-                else None,
-                candidate.counts.get(class_name, ClassCounts())
-                if class_name in known_to_candidate
-                else None,
+                baseline.counts.get(class_name, ClassCounts()) if class_name in known_to_baseline else None,
+                candidate.counts.get(class_name, ClassCounts()) if class_name in known_to_candidate else None,
                 thresholds_baseline,
                 thresholds_candidate,
                 precision,

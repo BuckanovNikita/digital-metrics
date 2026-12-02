@@ -7,9 +7,10 @@ import pandas as pd
 from ..grouping import image_row_indices
 from ..types import PredictMatch
 from ..validation import (
-    normalize_image_ids,
+    BBOX_COLS,
+    normalize_scoped_image_ids,
     validate_iou,
-    validate_option,
+    validate_matching_strategy,
     validated_prediction_scores,
 )
 from .assignment import (
@@ -21,8 +22,6 @@ from .assignment import (
 from .iou import compute_iou_matrix
 
 MatchingStrategy = Literal["greedy", "hungarian", "iou_prior"]
-
-_BBOX_COLS = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
 
 
 def _resolve_matching_scope(
@@ -39,9 +38,7 @@ def _resolve_matching_scope(
     """
     if split_image_names is not None:
         scoped_preds = preds_df[preds_df["image_name"].isin(split_image_names)]
-        all_images: list[str] | npt.NDArray[np.str_] = list(
-            set(split_image_names) | set(gt_df["image_name"].unique())
-        )
+        all_images: list[str] | npt.NDArray[np.str_] = list(set(split_image_names) | set(gt_df["image_name"].unique()))
         return scoped_preds, all_images
     return preds_df, gt_df["image_name"].unique()
 
@@ -71,15 +68,9 @@ def match_boxes(
         Dict mapping class name → list of PredictMatch objects.
     """
     validate_iou(iou_threshold)
-    validate_option("matching_strategy", strategy, ("greedy", "iou_prior", "hungarian"))
+    validate_matching_strategy(strategy)
     preds_df = preds_df.assign(confidence=validated_prediction_scores(preds_df, gt_df))
-    if split_image_names is not None:
-        gt_df, preds_df, scope = normalize_image_ids(
-            gt_df, preds_df, pd.DataFrame({"image_name": split_image_names})
-        )
-        split_image_names = scope["image_name"].tolist()
-    else:
-        gt_df, preds_df = normalize_image_ids(gt_df, preds_df)
+    gt_df, preds_df, split_image_names = normalize_scoped_image_ids(gt_df, preds_df, split_image_names)
     matches: dict[str, list[PredictMatch]] = {}
     preds_df, all_images = _resolve_matching_scope(gt_df, preds_df, split_image_names)
 
@@ -87,15 +78,15 @@ def match_boxes(
     # purely to keep the image in scope so predictions on it count as FPs.
     # Drop them once so they never form phantom GT boxes/FNs and so the IoU
     # matrix columns stay aligned with the gt rows used in _build_matches.
-    gt_df = gt_df.dropna(subset=_BBOX_COLS)
+    gt_df = gt_df.dropna(subset=BBOX_COLS)
 
     # Extract every column to numpy once over the whole frame, then slice each
     # image's rows by positional index inside the loop.  Per-image DataFrame
     # access (groupby chopping + df[cols]) is the dominant cost otherwise.
-    gt_bbox = gt_df[_BBOX_COLS].to_numpy(np.float32)
+    gt_bbox = gt_df[BBOX_COLS].to_numpy(np.float32)
     gt_label = gt_df["instance_label"].to_numpy(dtype=object)
     gt_index = gt_df.index.to_numpy()
-    pred_bbox = preds_df[_BBOX_COLS].to_numpy(np.float32)
+    pred_bbox = preds_df[BBOX_COLS].to_numpy(np.float32)
     pred_label = preds_df["instance_label"].to_numpy(dtype=object)
     pred_index = preds_df.index.to_numpy()
     pred_conf = preds_df["confidence"].to_numpy(np.float32)

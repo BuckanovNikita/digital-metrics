@@ -37,15 +37,14 @@ import pandas as pd
 
 from ..grouping import image_row_indices
 from ..types import DetectionMetrics
-from ..validation import drop_na_labels
-from .operating_points import calibrate_raw, complete_counts, prepare_inputs, raw_counts, raw_prf1
+from ..validation import BBOX_COLS, drop_na_labels
+from .operating_points import calibrate_raw, complete_counts, prepare_inputs
 
 # Backward-compatible alias: the YOLO-exact path historically returned its own
 # ``YoloMetrics`` model. It now shares the common :class:`DetectionMetrics`
 # schema (same fields) so both backends return identical objects.
 YoloMetrics = DetectionMetrics
 
-_BBOX_COLS = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
 # Ten IoU thresholds, exactly as Ultralytics val (torch.linspace(0.5, 0.95, 10)).
 _IOUV: npt.NDArray[np.float64] = np.linspace(0.5, 0.95, 10)
 _IOU75_COL = 5  # _IOUV[5] == 0.75
@@ -84,31 +83,6 @@ def _match_predictions(
     return correct
 
 
-def _read_prf1_at_conf(
-    p_curve: npt.NDArray[np.float64],
-    r_curve: npt.NDArray[np.float64],
-    f1_curve: npt.NDArray[np.float64],
-    x: npt.NDArray[np.float64],
-    conf: float,
-) -> tuple[float, float, float]:
-    """Interpolate one class's ``(precision, recall, f1)`` at confidence ``conf``.
-
-    ``x`` is Ultralytics' increasing confidence axis (``np.linspace(0, 1, 1000)``)
-    and the ``*_curve`` are that class's metric-vs-confidence curves from
-    ``ap_per_class``. Pure / torch-free.
-    """
-    return (
-        float(np.interp(conf, x, p_curve)),
-        float(np.interp(conf, x, r_curve)),
-        float(np.interp(conf, x, f1_curve)),
-    )
-
-
-def _conf_at_max_f1(f1_curve: npt.NDArray[np.float64], x: npt.NDArray[np.float64]) -> float:
-    """Confidence on ``x`` that maximises a 1-D per-class (or mean) F1 curve."""
-    return float(x[int(np.argmax(f1_curve))])
-
-
 def _ap_per_class_results(
     gt_df: pd.DataFrame,
     preds_df: pd.DataFrame,
@@ -132,18 +106,13 @@ def _ap_per_class_results(
         raise ImportError(_INSTALL_HINT) from exc
 
     gt_df, preds_df, classes = prepare_inputs(gt_df, preds_df, classes, split_image_names)
-    if split_image_names is not None:
-        split_image_names = [str(name) for name in split_image_names]
     # Scope the images first, then drop the NA-label placeholder rows empty
     # images carry: the image stays in scope, but the row names no class.
     images: set[str] = set(gt_df["image_name"].unique())
     if split_image_names is not None:
-        images |= set(split_image_names)
+        images |= {str(name) for name in split_image_names}
     gt_df = drop_na_labels(gt_df)
-    preds_df = drop_na_labels(preds_df)
 
-    if classes is None:
-        classes = sorted(set(gt_df["instance_label"]) | set(preds_df["instance_label"]))
     class_to_idx = {c: i for i, c in enumerate(classes)}
     idx_to_class = {i: c for c, i in class_to_idx.items()}
 
@@ -153,10 +122,10 @@ def _ap_per_class_results(
     # then slice each image's rows by positional index (avoids per-image
     # groupby chopping and Series.map, the dominant cost here).
     gt_cls_all = gt_df["instance_label"].map(class_to_idx).to_numpy(np.int64)
-    gt_bbox_all = gt_df[_BBOX_COLS].to_numpy(np.float32)
+    gt_bbox_all = gt_df[BBOX_COLS].to_numpy(np.float32)
     pred_cls_arr = scoped_preds["instance_label"].map(class_to_idx).to_numpy(np.int64)
     pred_conf_arr = scoped_preds["confidence"].to_numpy(np.float32)
-    pred_bbox_all = scoped_preds[_BBOX_COLS].to_numpy(np.float32)
+    pred_bbox_all = scoped_preds[BBOX_COLS].to_numpy(np.float32)
     gt_rows = image_row_indices(gt_df)
     pred_rows = image_row_indices(scoped_preds)
 
@@ -239,65 +208,33 @@ def compute_ultralytics_metrics(
     Raises:
         ImportError: If the optional ``ultralytics`` dependency is not installed.
     """
-    results, idx_to_class, zero_classes = _ap_per_class_results(
-        gt_df, preds_df, classes, split_image_names
-    )
+    results, idx_to_class, zero_classes = _ap_per_class_results(gt_df, preds_df, classes, split_image_names)
     if results is None:
         if zero_classes is None:
-            return complete_counts(
-                {}, gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics"
-            )
+            return complete_counts({}, gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics")
         # GT exists but no predictions at all → P/R/F1/AP are zero everywhere.
-        empty_results = {
+        zeros = {
             idx_to_class[int(c)]: DetectionMetrics.model_construct(
                 precision=0.0, recall=0.0, f1=0.0, ap50=0.0, ap75=0.0, ap50_95=0.0
             )
             for c in zero_classes
         }
-        return complete_counts(
-            empty_results,
-            gt_df,
-            preds_df,
-            classes,
-            split_image_names,
-            conf_threshold,
-            "ultralytics",
-        )
+        return complete_counts(zeros, gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics")
 
     p, r, f1, ap = results[2], results[3], results[4], results[5]
     unique_classes = results[6]  # int class indices present as GT, sorted
 
-    operating = (
-        raw_prf1(gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics")
-        if conf_threshold is not None
-        else {}
-    )
-    counts = (
-        raw_counts(gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics")
-        if conf_threshold is not None
-        else {}
-    )
     out: dict[str, DetectionMetrics] = {}
     for i, c in enumerate(unique_classes):
-        name = idx_to_class[int(c)]
-        if conf_threshold is None:
-            p_i, r_i, f1_i = float(p[i]), float(r[i]), float(f1[i])
-        else:
-            p_i, r_i, f1_i = operating[name]
-        out[name] = DetectionMetrics(
-            tp=counts[name][0] if name in counts else None,
-            fp=counts[name][1] if name in counts else None,
-            fn=counts[name][2] if name in counts else None,
-            precision=p_i,
-            recall=r_i,
-            f1=f1_i,
+        out[idx_to_class[int(c)]] = DetectionMetrics(
+            precision=float(p[i]),
+            recall=float(r[i]),
+            f1=float(f1[i]),
             ap50=float(ap[i, 0]),
             ap75=float(ap[i, _IOU75_COL]),
             ap50_95=float(ap[i].mean()),
         )
-    return complete_counts(
-        out, gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics"
-    )
+    return complete_counts(out, gt_df, preds_df, classes, split_image_names, conf_threshold, "ultralytics")
 
 
 def find_ultralytics_confidence(
@@ -435,18 +372,13 @@ def compute_ultralytics_confusion_matrix(
         raise ImportError(_INSTALL_HINT) from exc
 
     gt_df, preds_df, classes = prepare_inputs(gt_df, preds_df, classes, split_image_names)
-    if split_image_names is not None:
-        split_image_names = [str(name) for name in split_image_names]
     # Scope the images first, then drop the NA-label placeholder rows empty
     # images carry: the image stays in scope, but the row names no class.
     images: set[str] = set(gt_df["image_name"].unique())
     if split_image_names is not None:
-        images |= set(split_image_names)
+        images |= {str(name) for name in split_image_names}
     gt_df = drop_na_labels(gt_df)
-    preds_df = drop_na_labels(preds_df)
 
-    if classes is None:
-        classes = sorted(set(gt_df["instance_label"]) | set(preds_df["instance_label"]))
     class_to_idx = {c: i for i, c in enumerate(classes)}
     nc = len(classes)
     # Ultralytics bumps the YOLO-val sentinel 0.001 up to 0.25 for the matrix.
@@ -456,10 +388,10 @@ def compute_ultralytics_confusion_matrix(
 
     # Whole-frame numpy extraction once; per image slice by positional index.
     gt_cls_all = gt_df["instance_label"].map(class_to_idx).to_numpy(np.int64)
-    gt_bbox_all = gt_df[_BBOX_COLS].to_numpy(np.float32)
+    gt_bbox_all = gt_df[BBOX_COLS].to_numpy(np.float32)
     pred_cls_arr = scoped_preds["instance_label"].map(class_to_idx).to_numpy(np.int64)
     pred_conf_arr = scoped_preds["confidence"].to_numpy(np.float64)
-    pred_bbox_all = scoped_preds[_BBOX_COLS].to_numpy(np.float32)
+    pred_bbox_all = scoped_preds[BBOX_COLS].to_numpy(np.float32)
     gt_rows = image_row_indices(gt_df)
     pred_rows = image_row_indices(scoped_preds)
 

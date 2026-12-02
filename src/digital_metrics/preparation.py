@@ -36,14 +36,10 @@ class PreparedEvaluation:
 
     @property
     def reason_counts(self) -> dict[str, int]:
-        return dict(
-            Counter((*self.excluded_ground_truth.values(), *self.excluded_predictions.values()))
-        )
+        return dict(Counter((*self.excluded_ground_truth.values(), *self.excluded_predictions.values())))
 
 
-def assign_source_ids(
-    frame: pd.DataFrame, *, row_type: Literal["ground_truth", "prediction"]
-) -> pd.DataFrame:
+def assign_source_ids(frame: pd.DataFrame, *, row_type: Literal["ground_truth", "prediction"]) -> pd.DataFrame:
     """Keep supplied occurrence IDs or assign stable positional IDs before scoping."""
     result = frame.copy()
     if "source_row_id" in result:
@@ -118,14 +114,10 @@ def prepare_evaluation(
     Both confidence_representation options use float32 for scientific decisions.
     Source rows retain their original confidence values.
     """
-    validate_option(
-        "confidence_representation", confidence_representation, ("normalized", "source")
-    )
+    validate_option("confidence_representation", confidence_representation, ("normalized", "source"))
     src_gt = assign_source_ids(ground_truth, row_type="ground_truth")
     src_preds = assign_source_ids(predictions, row_type="prediction")
-    src_gt, src_preds, scope = normalize_image_ids(
-        src_gt, src_preds, pd.DataFrame({"image_name": list(images)})
-    )
+    src_gt, src_preds, scope = normalize_image_ids(src_gt, src_preds, pd.DataFrame({"image_name": list(images)}))
     if scope["image_name"].duplicated().any():
         raise ValueError("Image scope must contain distinct image names")
     if "split" in src_gt:
@@ -144,9 +136,7 @@ def prepare_evaluation(
         nms_iou_threshold=nms_iou_threshold,
     )
     prepared_preds = processor.process(ap_preds).reset_index(drop=True)
-    for source_id in ap_preds.loc[
-        ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
-    ]:
+    for source_id in ap_preds.loc[~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"]:
         excluded_preds[source_id] = "prediction_preprocessing"
 
     # Matching indices identify rows of the full prepared prediction table.
@@ -169,9 +159,7 @@ def prepare_evaluation(
         src_gt = src_gt[src_gt["split"] == split]
         unknown = set(scope["image_name"]) - set(src_gt["image_name"])
         if unknown:
-            raise ValueError(
-                f"Image scope contains images outside split {split!r}: {sorted(unknown)}"
-            )
+            raise ValueError(f"Image scope contains images outside split {split!r}: {sorted(unknown)}")
     src_gt = src_gt[src_gt["image_name"].isin(scope["image_name"])].copy()
     removed = src_gt.index.isin(duplicates)
     excluded_gt = dict.fromkeys(src_gt.loc[removed, "source_row_id"], "duplicate_ground_truth")
@@ -201,19 +189,12 @@ def calibrate_frames(
     validate_option("matching_strategy", matching_strategy, ("greedy", "iou_prior", "hungarian"))
     validate_option("confidence_optimization", confidence_optimization, ("per_class", "global"))
     scope = set(prepared.images)
-    if (
-        not scope
-        or len(scope) != len(prepared.images)
-        or scope != set(prepared.source_ground_truth["image_name"])
-    ):
+    if not scope or len(scope) != len(prepared.images) or scope != set(prepared.source_ground_truth["image_name"]):
         raise ValueError("Calibration image scope must match its source ground-truth population")
     if prepared.ground_truth.empty or any(
-        not frame["image_name"].isin(scope).all()
-        for frame in (prepared.ground_truth, prepared.predictions)
+        not frame["image_name"].isin(scope).all() for frame in (prepared.ground_truth, prepared.predictions)
     ):
-        raise ValueError(
-            "Calibration requires prepared ground truth and predictions in its image scope"
-        )
+        raise ValueError("Calibration requires prepared ground truth and predictions in its image scope")
     matches = match_boxes(
         prepared.ground_truth,
         prepared.predictions,

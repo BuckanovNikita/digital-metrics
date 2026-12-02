@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -96,11 +97,12 @@ def install_hooks(root: Path) -> None:
             f"Existing post-commit hook at {hook} is not owned by this project. "
             "Preserve it and integrate its behavior manually before installing this launcher."
         )
-    run(root, sys.executable, "-m", "pre_commit", "install", "--hook-type", "pre-commit")
+    prek = shutil.which("prek")
+    if prek is None:
+        raise ReleaseError("prek is unavailable; sync the project development environment first.")
+    run(root, prek, "install", "--hook-type", "pre-commit")
     launcher = (
-        f"#!/usr/bin/env bash\n{HOOK_MARKER}\n"
-        f"exec {shlex.quote(sys.executable)} -m pre_commit run "
-        "--hook-stage post-commit --all-files\n"
+        f"#!/usr/bin/env bash\n{HOOK_MARKER}\nexec {shlex.quote(prek)} run --hook-stage post-commit --all-files\n"
     )
     with tempfile.NamedTemporaryFile(mode="w", dir=hook.parent, delete=False) as stream:
         temporary = Path(stream.name)
@@ -171,19 +173,14 @@ def validate_release_commit(root: Path, attempt: Attempt) -> None:
         raise ReleaseError(f"Expected release commit subject: {attempt.subject}")
     paths = git(root, "diff", "--name-only", attempt.source, "HEAD").splitlines()
     if set(paths) != set(RELEASE_FILES):
-        raise ReleaseError(
-            "Release commit must change only pyproject.toml, uv.lock and CHANGELOG.md."
-        )
+        raise ReleaseError("Release commit must change only pyproject.toml, uv.lock and CHANGELOG.md.")
     require_clean(root)
     validate_metadata(root, attempt)
     if (
         attempt.changelog_sha256 is None
-        or hashlib.sha256((root / "CHANGELOG.md").read_bytes()).hexdigest()
-        != attempt.changelog_sha256
+        or hashlib.sha256((root / "CHANGELOG.md").read_bytes()).hexdigest() != attempt.changelog_sha256
     ):
-        raise ReleaseError(
-            "Changelog does not match the prepared release; inspect recovery metadata."
-        )
+        raise ReleaseError("Changelog does not match the prepared release; inspect recovery metadata.")
 
 
 def tag_exists(root: Path, tag: str) -> bool:
@@ -203,9 +200,7 @@ def finish_tag(root: Path, attempt: Attempt, *, retrying: bool) -> None:
     if retrying:
         run(
             root,
-            sys.executable,
-            "-m",
-            "pre_commit",
+            "prek",
             "run",
             "--all-files",
             "--hook-stage",
@@ -288,9 +283,7 @@ def prepare_commit(root: Path, attempt: Attempt) -> Attempt:
     name = tomllib.loads((root / "pyproject.toml").read_text())["project"]["name"]
     lock = root / "uv.lock"
     pattern = rf'(?m)^(\[\[package\]\]\nname = "{re.escape(name)}"\nversion = ")[^"]+("$)'
-    updated, count = re.subn(
-        pattern, lambda match: f"{match[1]}{attempt.version}{match[2]}", lock.read_text()
-    )
+    updated, count = re.subn(pattern, lambda match: f"{match[1]}{attempt.version}{match[2]}", lock.read_text())
     if count != 1:
         raise ReleaseError("Expected exactly one root package version in uv.lock.")
     lock.write_text(updated)
@@ -302,9 +295,7 @@ def prepare_commit(root: Path, attempt: Attempt) -> Attempt:
     if set(paths) != set(RELEASE_FILES) or git(root, "rev-parse", "HEAD") != attempt.source:
         raise ReleaseError("Source commit or files changed during release preparation.")
     attempt = attempt.model_copy(
-        update={
-            "changelog_sha256": hashlib.sha256((root / "CHANGELOG.md").read_bytes()).hexdigest()
-        }
+        update={"changelog_sha256": hashlib.sha256((root / "CHANGELOG.md").read_bytes()).hexdigest()}
     )
     git_path(root, "digital-metrics-release.json").write_text(attempt.model_dump_json() + "\n")
     git(root, "add", "--", *RELEASE_FILES)
@@ -352,9 +343,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--install-hooks", action="store_true", help="install both local Git hooks")
     mode.add_argument("--post-commit", action="store_true", help="invoked automatically by Git")
-    mode.add_argument(
-        "--changelog", action="store_true", help="refresh committed changelog history"
-    )
+    mode.add_argument("--changelog", action="store_true", help="refresh committed changelog history")
     args = parser.parse_args()
     if os.environ.get(GUARD) == "1":
         return 0
@@ -373,9 +362,7 @@ def main() -> int:
             else:
                 release(root)
     except (ReleaseError, OSError, ValueError, KeyError, ValidationError) as exc:
-        logger.error(
-            "%s. The original commit is retained. Retry after resolving this: %s", exc, RETRY
-        )
+        logger.error("%s. The original commit is retained. Retry after resolving this: %s", exc, RETRY)
         return 1
     except KeyboardInterrupt:
         logger.error("Release interrupted. The original commit is retained. Retry: %s", RETRY)

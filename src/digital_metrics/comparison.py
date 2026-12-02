@@ -20,6 +20,8 @@ import pandas as pd
 from pydantic import BaseModel
 from scipy.stats import binomtest, false_discovery_control
 
+from .validation import in_unit_interval
+
 
 class TestResult(BaseModel):
     """The observed delta, its p-value, its interval and its sample sizes.
@@ -84,9 +86,9 @@ def mcnemar_recall(
     if discordant == 0:
         p_value = 1.0
     else:
-        p_value = float(binomtest(baseline_only, discordant, 0.5, alternative="two-sided").pvalue)
+        p_value = binomtest(baseline_only, discordant, 0.5, alternative="two-sided").pvalue
     return TestResult(
-        delta=float(candidate.mean() - baseline.mean()),
+        delta=candidate.mean() - baseline.mean(),
         p_value=p_value,
         n_baseline=len(shared),
         n_candidate=len(shared),
@@ -107,9 +109,7 @@ def _per_image_counts(
     totals = grouped.size().reindex(split_images, fill_value=0).to_numpy(dtype=float)
     dropped = len(status) - int(totals.sum())
     if dropped and diagnostic is not None:
-        diagnostic(
-            f"{dropped} {description} rows reference images outside the split and were dropped"
-        )
+        diagnostic(f"{dropped} {description} rows reference images outside the split and were dropped")
     return successes, totals
 
 
@@ -152,10 +152,7 @@ def _bootstrap_rate_delta(
     n_candidate = int(candidate_totals.sum())
     if n_baseline == 0 or n_candidate == 0:
         if diagnostic is not None:
-            diagnostic(
-                f"The {metric} bootstrap needs rows from both models, "
-                f"got {n_baseline} and {n_candidate}"
-            )
+            diagnostic(f"The {metric} bootstrap needs rows from both models, got {n_baseline} and {n_candidate}")
         return TestResult(
             delta=float("nan"),
             p_value=float("nan"),
@@ -176,8 +173,7 @@ def _bootstrap_rate_delta(
             resampled[iteration] = np.nan
             continue
         resampled[iteration] = (
-            candidate_hits[sampled].sum() / candidate_rows
-            - baseline_hits[sampled].sum() / baseline_rows
+            candidate_hits[sampled].sum() / candidate_rows - baseline_hits[sampled].sum() / baseline_rows
         )
 
     usable = resampled[np.isfinite(resampled)]
@@ -185,7 +181,7 @@ def _bootstrap_rate_delta(
         if diagnostic is not None:
             diagnostic(f"Every {metric} bootstrap draw was degenerate; the interval is undefined")
         return TestResult(
-            delta=float(observed),
+            delta=observed,
             p_value=float("nan"),
             n_baseline=n_baseline,
             n_candidate=n_candidate,
@@ -194,12 +190,12 @@ def _bootstrap_rate_delta(
     ci_lower, ci_upper = np.percentile(usable, [2.5, 97.5])
     # The interval comes from the uncentred draws, the p-value from the H0-centred ones.
     centred = usable - observed
-    exceedance = float(np.mean(np.abs(centred) >= abs(observed)))
+    exceedance = np.mean(np.abs(centred) >= abs(observed))
     return TestResult(
-        delta=float(observed),
+        delta=observed,
         p_value=max(exceedance, 1.0 / iterations),
-        ci_lower=float(ci_lower),
-        ci_upper=float(ci_upper),
+        ci_lower=ci_lower,
+        ci_upper=ci_upper,
         n_baseline=n_baseline,
         n_candidate=n_candidate,
     )
@@ -265,7 +261,7 @@ def bootstrap_recall_delta(
 
 def validate_q(q: float) -> None:
     """Reject unsupported false discovery probabilities before computation."""
-    if not math.isfinite(q) or not 0 <= q <= 1:
+    if not in_unit_interval(q):
         raise ValueError("q must be a finite probability in [0, 1]")
 
 
@@ -283,8 +279,8 @@ def adjust_benjamini_hochberg(p_values: Sequence[float], q: float = 0.05) -> BHR
     if defined.any():
         adjusted[defined] = false_discovery_control(raw[defined], method="bh")
     return BHResult(
-        adjusted_p_values=[float(value) for value in adjusted],
-        rejected=[bool(value <= q) for value in adjusted],
+        adjusted_p_values=adjusted.tolist(),
+        rejected=(adjusted <= q).tolist(),
         q=q,
     )
 
@@ -330,23 +326,19 @@ def compare_paired(
     pooled tests, without attempting bootstrap over an empty population.
     """
     validate_q(q)
+    if classes is not None and len(set(classes)) != len(classes):
+        raise ValueError("classes must not contain duplicates")
+    statuses = (baseline_gt_status, baseline_pred_status, candidate_gt_status, candidate_pred_status)
+
+    def paired_tests(labels: Sequence[str] | None) -> PairedClassResult:
+        selected = statuses if labels is None else [df[df["instance_label"].isin(labels)] for df in statuses]
+        return _paired_tests(*selected, images=images, iterations=iterations, seed=seed, diagnostic=diagnostic)
+
     by_class: dict[str, PairedClassResult] = {}
-    if classes is not None:
-        if len(set(classes)) != len(classes):
-            raise ValueError("classes must not contain duplicates")
-        for name in classes:
-            if observe_class is not None:
-                observe_class(name)
-            by_class[name] = _paired_tests(
-                baseline_gt_status[baseline_gt_status["instance_label"] == name],
-                baseline_pred_status[baseline_pred_status["instance_label"] == name],
-                candidate_gt_status[candidate_gt_status["instance_label"] == name],
-                candidate_pred_status[candidate_pred_status["instance_label"] == name],
-                images,
-                iterations,
-                seed,
-                diagnostic,
-            )
+    for name in classes if classes is not None else ():
+        if observe_class is not None:
+            observe_class(name)
+        by_class[name] = paired_tests([name])
     if observe_class is not None:
         observe_class(None)
     adjusted = adjust_benjamini_hochberg(
@@ -354,33 +346,11 @@ def compare_paired(
         + [result.recall.p_value for result in by_class.values()],
         q=q,
     )
-    if classes is None:
-        pooled = _paired_tests(
-            baseline_gt_status,
-            baseline_pred_status,
-            candidate_gt_status,
-            candidate_pred_status,
-            images,
-            iterations,
-            seed,
-            diagnostic,
-        )
-    elif classes:
-        pooled = _paired_tests(
-            baseline_gt_status[baseline_gt_status["instance_label"].isin(classes)],
-            baseline_pred_status[baseline_pred_status["instance_label"].isin(classes)],
-            candidate_gt_status[candidate_gt_status["instance_label"].isin(classes)],
-            candidate_pred_status[candidate_pred_status["instance_label"].isin(classes)],
-            images,
-            iterations,
-            seed,
-            diagnostic,
-        )
+    if classes is None or classes:
+        pooled = paired_tests(classes)
     else:
         unavailable = TestResult(delta=math.nan, p_value=math.nan, n_baseline=0, n_candidate=0)
-        pooled = PairedClassResult(
-            precision=unavailable, recall_interval=unavailable, recall=unavailable
-        )
+        pooled = PairedClassResult(precision=unavailable, recall_interval=unavailable, recall=unavailable)
     return PairedComparisonResult(by_class=by_class, pooled=pooled, adjusted=adjusted)
 
 
@@ -389,6 +359,7 @@ def _paired_tests(
     baseline_preds: pd.DataFrame,
     candidate_gt: pd.DataFrame,
     candidate_preds: pd.DataFrame,
+    *,
     images: Sequence[str],
     iterations: int,
     seed: int,

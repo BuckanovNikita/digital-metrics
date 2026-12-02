@@ -46,9 +46,7 @@ def _rates(counts: ClassCounts, beta: float) -> DetectionRates:
     return DetectionRates(precision, recall, fscore, tp + fn)
 
 
-def summarize_matches(
-    matches: Iterable[PredictMatch], classes: Sequence[str], *, beta: float = 1.0
-) -> MatchSummary:
+def summarize_matches(matches: Iterable[PredictMatch], classes: Sequence[str], *, beta: float = 1.0) -> MatchSummary:
     """Summarize selected detections; zero denominators on this surface produce zero."""
     tallies = {name: [0, 0, 0] for name in classes}
     for match in matches:
@@ -67,9 +65,7 @@ def summarize_matches(
 
         def mean(values: Iterable[float]) -> float:
             return (
-                sum(value * w for value, w in zip(values, weights, strict=True)) / denominator
-                if denominator
-                else 0.0
+                sum(value * w for value, w in zip(values, weights, strict=True)) / denominator if denominator else 0.0
             )
 
         return DetectionRates(
@@ -107,9 +103,7 @@ def normalize_confusion(
     rows = [list(row) for row in matrix]
     if any(len(row) != len(rows) for row in rows):
         raise ValueError("Confusion matrix must be square")
-    if any(
-        not isinstance(n, Integral) or isinstance(n, bool) or n < 0 for row in rows for n in row
-    ):
+    if any(not isinstance(n, Integral) or isinstance(n, bool) or n < 0 for row in rows for n in row):
         raise ValueError("Confusion counts must be nonnegative integers")
     counts = [[int(n) for n in row] for row in rows]
     row_sums = [sum(row) for row in counts]
@@ -117,20 +111,13 @@ def normalize_confusion(
     total = sum(row_sums)
     denominators = [
         [
-            row_sums[i]
-            if normalization == "row"
-            else column_sums[j]
-            if normalization == "column"
-            else total
+            row_sums[i] if normalization == "row" else column_sums[j] if normalization == "column" else total
             for j in range(len(rows))
         ]
         for i in range(len(rows))
     ]
     values = [
-        [
-            n if normalization == "raw" else 100 * n / d if d else 0
-            for n, d in zip(row, ds, strict=True)
-        ]
+        [n if normalization == "raw" else 100 * n / d if d else 0 for n, d in zip(row, ds, strict=True)]
         for row, ds in zip(counts, denominators, strict=True)
     ]
     return ConfusionValues(counts, denominators, values)

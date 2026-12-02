@@ -13,11 +13,12 @@ from ..matching import compute_iou_matrix
 from ..types import DetectionMetrics
 from ..validation import (
     BBOX_COLS,
-    drop_na_labels,
-    normalize_image_ids,
+    normalize_scoped_image_ids,
     validate_option,
     validated_prediction_scores,
 )
+
+Backend = Literal["ultralytics", "torchmetrics"]
 
 
 def prepare_inputs(
@@ -27,24 +28,15 @@ def prepare_inputs(
     images: list[str] | None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     preds = preds.assign(confidence=validated_prediction_scores(preds, gt))
-    if images is not None:
-        gt, preds, scope_frame = normalize_image_ids(
-            gt, preds, pd.DataFrame({"image_name": images})
-        )
-        images = scope_frame["image_name"].tolist()
-    else:
-        gt, preds = normalize_image_ids(gt, preds)
-    scope = set(gt["image_name"]) | ({str(i) for i in images} if images is not None else set())
-    preds = drop_na_labels(preds)
+    gt, preds, images = normalize_scoped_image_ids(gt, preds, images)
+    scope = set(gt["image_name"]) | set(images or ())
     if classes is None:
         classes = sorted(set(gt["instance_label"].dropna()) | set(preds["instance_label"]))
     elif "background" in classes:
         raise ValueError("'background' is reserved for unmatched detections.")
     unknown = preds.loc[~preds["instance_label"].isin(classes), "instance_label"]
     if not unknown.empty:
-        logger.warning(
-            f"Dropping predictions outside explicit classes: {unknown.value_counts().to_dict()}"
-        )
+        logger.warning(f"Dropping predictions outside explicit classes: {unknown.value_counts().to_dict()}")
     preds = preds[preds["instance_label"].isin(classes) & preds["image_name"].isin(scope)]
     gt = gt[gt["instance_label"].isin(classes) | gt["instance_label"].isna()]
     return gt, preds, classes
@@ -71,7 +63,7 @@ def _coco_corners(boxes: npt.NDArray[np.float32]) -> npt.NDArray[np.float64]:
 def _prepare_groups(
     gt: pd.DataFrame,
     preds: pd.DataFrame,
-    backend: Literal["ultralytics", "torchmetrics"],
+    backend: Backend,
     classes: list[str],
 ) -> list[_ImageGroup]:
     """Cache COCO image/classes or complete Ultralytics images in row order.
@@ -81,9 +73,7 @@ def _prepare_groups(
     """
     keys = ["image_name", "instance_label"] if backend == "torchmetrics" else ["image_name"]
     labels = {name: i for i, name in enumerate(classes)}
-    targets = {
-        key: group for key, group in gt.dropna(subset=["instance_label"]).groupby(keys, sort=False)
-    }
+    targets = {key: group for key, group in gt.dropna(subset=["instance_label"]).groupby(keys, sort=False)}
     groups = []
     empty = gt.iloc[:0]
     for key, group in preds.groupby(keys, sort=False):
@@ -116,11 +106,11 @@ def _prepare_groups(
 def _group_counts(
     group: _ImageGroup,
     threshold: float | dict[str, float],
-    backend: Literal["ultralytics", "torchmetrics"],
+    backend: Backend,
 ) -> dict[str, tuple[int, int]]:
     """Re-match one changed group, retaining the original mixed-class row order."""
     thresholds = (
-        np.array([threshold.get(group.names[int(c)], 0.0) for c in group.pred_classes])
+        np.array([threshold.get(group.names[c], 0.0) for c in group.pred_classes])
         if isinstance(threshold, dict)
         else threshold
     )
@@ -132,10 +122,10 @@ def _group_counts(
             best, best_iou = -1, 0.5
             for j, overlap in enumerate(row):
                 if j not in used and overlap >= best_iou:
-                    best, best_iou = j, float(overlap)
+                    best, best_iou = j, overlap
             if best != -1:
                 used.add(best)
-        return {group.names[int(group.pred_classes[0])]: (len(used), len(positions))}
+        return {group.names[group.pred_classes[0]]: (len(used), len(positions))}
     from .ultralytics_metrics import _match_predictions
 
     iou = group.iou[retained]
@@ -146,7 +136,7 @@ def _group_counts(
     )
     retained_classes = group.pred_classes[retained]
     return {
-        group.names[int(c)]: (
+        group.names[c]: (
             int(correct[retained_classes == c, 0].sum()),
             int((retained_classes == c).sum()),
         )
@@ -160,7 +150,7 @@ def raw_counts(
     classes: list[str] | None,
     images: list[str] | None,
     threshold: float | dict[str, float],
-    backend: Literal["ultralytics", "torchmetrics"],
+    backend: Backend,
 ) -> dict[str, tuple[int, int, int]]:
     """Retain float32 confidence >= threshold and apply backend matching.
 
@@ -170,10 +160,7 @@ def raw_counts(
     without an imposed COCO cap.
     """
     gt, preds, classes = prepare_inputs(gt, preds, classes, images)
-    thresholds = {
-        name: threshold.get(name, 0.0) if isinstance(threshold, dict) else threshold
-        for name in classes
-    }
+    thresholds = {name: threshold.get(name, 0.0) if isinstance(threshold, dict) else threshold for name in classes}
     if any(not np.isfinite(value) or not 0 <= value <= 1 for value in thresholds.values()):
         raise ValueError("conf_threshold must be finite and in [0, 1].")
     totals = {name: [0, 0] for name in classes}
@@ -181,27 +168,8 @@ def raw_counts(
         for name, (tp, count) in _group_counts(group, thresholds, backend).items():
             totals[name][0] += tp
             totals[name][1] += count
-    positives = gt["instance_label"].value_counts()
-    return {
-        name: (tp, count - tp, int(positives.get(name, 0)) - tp)
-        for name, (tp, count) in totals.items()
-    }
-
-
-def raw_prf1(
-    gt: pd.DataFrame,
-    preds: pd.DataFrame,
-    classes: list[str] | None,
-    images: list[str] | None,
-    threshold: float | dict[str, float],
-    backend: Literal["ultralytics", "torchmetrics"],
-) -> dict[str, tuple[float, float, float]]:
-    result = {}
-    for name, (tp, fp, fn) in raw_counts(gt, preds, classes, images, threshold, backend).items():
-        p = tp / (tp + fp) if tp + fp else 0.0
-        r = tp / (tp + fn) if tp + fn else 0.0
-        result[name] = p, r, 2 * p * r / (p + r) if p + r else 0.0
-    return result
+    positives = gt["instance_label"].value_counts().to_dict()
+    return {name: (tp, count - tp, positives.get(name, 0) - tp) for name, (tp, count) in totals.items()}
 
 
 class _DictionaryCounts:
@@ -276,7 +244,7 @@ def _refine_ultralytics_dictionary(
     affected: dict[str, list[int]] = {name: [] for name in names}
     for i, group in enumerate(groups):
         for c in np.unique(group.pred_classes):
-            name = group.names[int(c)]
+            name = group.names[c]
             if name not in events:
                 continue
             affected[name].append(i)
@@ -314,12 +282,12 @@ def calibrate_raw(
     classes: list[str] | None,
     images: list[str] | None,
     mode: str,
-    backend: Literal["ultralytics", "torchmetrics"],
+    backend: Backend,
 ) -> float | dict[str, float]:
     validate_option("mode", mode, ("global", "per_class"))
     gt, preds, classes = prepare_inputs(gt, preds, classes, images)
-    positives = gt["instance_label"].value_counts().to_dict()
-    present = [name for name in classes if positives.get(name, 0) > 0]
+    counts = gt["instance_label"].value_counts().to_dict()
+    positives = {name: counts[name] for name in classes if counts.get(name, 0) > 0}
     groups = _prepare_groups(gt, preds, backend, classes)
     # A score event changes only groups containing that original confidence.
     # Ultralytics rematches the full changed image and updates every class
@@ -328,64 +296,44 @@ def calibrate_raw(
     for i, group in enumerate(groups):
         for score in np.unique(group.scores):
             events.setdefault(float(score), []).append(i)
-    if not events or not present:
-        return 0.0 if mode == "global" else {name: 0.0 for name in present}
+    if not events or not positives:
+        return 0.0 if mode == "global" else {name: 0.0 for name in positives}
     candidates = sorted(events, reverse=True)
-    totals = {name: [0, 0] for name in present}
-    group_totals: list[dict[str, tuple[int, int]]] = [{} for _ in groups]
-    values = {name: Fraction(0) for name in present}
-    best = {name: (Fraction(0), candidates[0]) for name in present}
-    global_sum = Fraction(0)
+    state = _DictionaryCounts(positives)
+    best = {name: (Fraction(0), candidates[0]) for name in positives}
     global_best = Fraction(-1)
     global_threshold = candidates[0]
     for threshold in candidates:
         changed: set[str] = set()
         for i in events[threshold]:
-            group = groups[i]
-            counts = _group_counts(group, threshold, backend)
-            for name, (tp, count) in counts.items():
-                if name not in totals:
-                    continue
-                previous_tp, previous_count = group_totals[i].get(name, (0, 0))
-                totals[name][0] += tp - previous_tp
-                totals[name][1] += count - previous_count
-                changed.add(name)
-            group_totals[i] = counts
+            group_counts = _group_counts(groups[i], threshold, backend)
+            state.update(i, group_counts)
+            changed.update(group_counts.keys() & positives.keys())
+        # Exact objective comparisons preserve the highest equal optimum,
+        # including ties involving multiple classes and incremental updates.
         for name in changed:
-            tp, count = totals[name]
-            # Exact objective comparisons preserve the highest equal optimum,
-            # including ties involving multiple classes and incremental updates.
-            value = Fraction(2 * tp, int(positives[name]) + count)
-            global_sum += value - values[name]
-            values[name] = value
-            if value > best[name][0]:
-                best[name] = value, threshold
-        if global_sum > global_best:
-            global_best, global_threshold = global_sum, threshold
+            if state.values[name] > best[name][0]:
+                best[name] = state.values[name], threshold
+        if state.objective > global_best:
+            global_best, global_threshold = state.objective, threshold
     if mode == "global":
         return global_threshold
-    thresholds = {name: best[name][1] for name in present}
+    thresholds = {name: best[name][1] for name in positives}
     if backend == "ultralytics":
-        return _refine_ultralytics_dictionary(
-            groups,
-            thresholds,
-            {name: int(positives[name]) for name in present},
-            global_threshold,
-            candidates[0],
-        )
+        return _refine_ultralytics_dictionary(groups, thresholds, positives, global_threshold, candidates[0])
     return thresholds
 
 
 def complete_counts(
-    out: dict[str, "DetectionMetrics"],
+    out: dict[str, DetectionMetrics],
     gt: pd.DataFrame,
     preds: pd.DataFrame,
     classes: list[str] | None,
     images: list[str] | None,
     threshold: float | dict[str, float] | None,
-    backend: Literal["ultralytics", "torchmetrics"],
-) -> dict[str, "DetectionMetrics"]:
-    """Attach observed counts, including classes absent from the GT split."""
+    backend: Backend,
+) -> dict[str, DetectionMetrics]:
+    """Set observed counts and the P/R/F1 they imply, including classes absent from the GT split."""
     if threshold is None:
         return out
     for name, (tp, fp, fn) in raw_counts(gt, preds, classes, images, threshold, backend).items():

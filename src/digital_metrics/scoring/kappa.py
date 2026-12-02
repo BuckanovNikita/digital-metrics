@@ -7,6 +7,22 @@ from sklearn.metrics import cohen_kappa_score
 BoxArray = npt.NDArray[np.floating] | Sequence[Sequence[float]]
 
 
+def _box_mask(boxes: BoxArray, width: int, height: int) -> npt.NDArray[np.uint8]:
+    """Rasterize boxes, clipped to the image, onto a mask.
+
+    The mask is (height, width) so the [y, x] slicing indexes the right axes;
+    building it as (width, height) would transpose the boxes and clip them on
+    the wrong axis for non-square images.
+    """
+    mask = np.zeros((height, width), dtype=np.uint8)
+    for bbox in boxes:
+        x1, y1, x2, y2 = int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3])
+        x1, x2 = max(0, min(width, x1)), max(0, min(width, x2))
+        y1, y2 = max(0, min(height, y1)), max(0, min(height, y2))
+        mask[y1:y2, x1:x2] = 1
+    return mask
+
+
 def compute_kappa(
     boxes_a: BoxArray,
     boxes_b: BoxArray,
@@ -24,25 +40,9 @@ def compute_kappa(
     Returns:
         Cohen's kappa score, or 0.0 if undefined.
     """
-    # Masks are (height, width) so the [y, x] slicing below indexes the right
-    # axes; building them as (width, height) would transpose the boxes and clip
-    # them on the wrong axis for non-square images.
     width, height = image_shape
-    mask_gt = np.zeros((height, width), dtype=np.uint8)
-    mask_pred = np.zeros((height, width), dtype=np.uint8)
-
-    for bbox in boxes_a:
-        x1, y1, x2, y2 = int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3])
-        x1, x2 = max(0, min(width, x1)), max(0, min(width, x2))
-        y1, y2 = max(0, min(height, y1)), max(0, min(height, y2))
-        mask_gt[y1:y2, x1:x2] = 1
-
-    for bbox in boxes_b:
-        x1, y1, x2, y2 = int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3])
-        x1, x2 = max(0, min(width, x1)), max(0, min(width, x2))
-        y1, y2 = max(0, min(height, y1)), max(0, min(height, y2))
-        mask_pred[y1:y2, x1:x2] = 1
-
+    mask_gt = _box_mask(boxes_a, width, height)
+    mask_pred = _box_mask(boxes_b, width, height)
     y_true = mask_pred.ravel()
     y_pred = mask_gt.ravel()
 

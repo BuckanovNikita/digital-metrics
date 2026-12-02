@@ -179,20 +179,16 @@ class Evaluation:
                 f"'{inference.weights_path}' when the evaluation runs."
             )
         if self._has_predictions and inference.weights_path is not None:
-            logger.warning(
-                "Both preds_df and weights_path were provided; using preds_df and "
-                "ignoring weights_path."
-            )
+            logger.warning("Both preds_df and weights_path were provided; using preds_df and ignoring weights_path.")
         if preds_df is None:
             # Placeholder until predictions are generated (predict_to_dataframe).
             preds_df = pd.DataFrame(columns=sorted(REQUIRED_COLS_PREDS))
 
-        self.preds_df: pd.DataFrame = preds_df.copy()
+        validate_dataframes(preds_df, split_df)
+        self.split_df: pd.DataFrame
+        self.preds_df: pd.DataFrame
+        self.split_df, self.preds_df = normalize_image_ids(split_df, preds_df)
         self._raw_preds_df: pd.DataFrame = self.preds_df.copy()
-        self.split_df: pd.DataFrame = split_df.copy()
-        validate_dataframes(self._raw_preds_df, self.split_df)
-        self.split_df, self.preds_df = normalize_image_ids(self.split_df, self.preds_df)
-        self._raw_preds_df = self.preds_df.copy()
         validate_split_ownership(self.split_df)
         self.gt_df: pd.DataFrame | None = None
 
@@ -330,8 +326,7 @@ class Evaluation:
         else:
             if "split" not in self.split_df.columns:
                 raise ValueError(
-                    f"predict_to_dataframe(split={split!r}) requires a 'split' column "
-                    "in split_df, but none was found."
+                    f"predict_to_dataframe(split={split!r}) requires a 'split' column in split_df, but none was found."
                 )
             splits = [split] if isinstance(split, str) else list(split)
             gt = self.split_df[self.split_df["split"].isin(splits)]
@@ -375,10 +370,9 @@ class Evaluation:
         """Infer ``image_paths`` and store them, optionally extending prior results."""
         id_by_source: dict[str, str] = {}
         if "image_path" in self.split_df:
+            names_by_path = self.split_df.groupby("image_path", sort=False)["image_name"].unique().to_dict()
             for path in image_paths:
-                values = self.split_df.loc[
-                    self.split_df["image_path"] == path, "image_name"
-                ].unique()
+                values = names_by_path.get(path, ())
                 if len(values) != 1:
                     raise ValueError("Each inference image_path must map to one image_name.")
                 key = (
@@ -445,10 +439,7 @@ class Evaluation:
         self._call(split, find_best_confs=find_best_confs, calibration_split=calibration_split)
 
     def _define_gt(self, split: str = "all") -> None:
-        validate_split(self.split_df, split)
-        self.gt_df = (
-            deepcopy(self.split_df) if split == "all" else self.split_df.query("split == @split")
-        )
+        self.gt_df = deepcopy(self.split_df) if split == "all" else self.split_df.query("split == @split")
 
     def _restore_transliterated_labels(self) -> None:
         """Map transliterated prediction labels back onto the GT vocabulary.
@@ -494,9 +485,7 @@ class Evaluation:
             f"ground-truth vocabulary ({summary}); dropping them — metrics are computed "
             "only for ground-truth classes."
         )
-        self._raw_preds_df = self._raw_preds_df[
-            self._raw_preds_df["instance_label"].isin(known)
-        ].copy()
+        self._raw_preds_df = self._raw_preds_df[self._raw_preds_df["instance_label"].isin(known)].copy()
         self.preds_df = self.preds_df[self.preds_df["instance_label"].isin(known)].copy()
 
     def _splits_to_predict(self, split: str, calibration_split: str | None) -> list[str] | None:
@@ -527,9 +516,7 @@ class Evaluation:
         if self._predicted_image_paths is None:
             return
         if not self._has_predictions and self._weights_path is None:
-            raise ValueError(
-                "Evaluation has no predictions to score; pass preds_df or weights_path."
-            )
+            raise ValueError("Evaluation has no predictions to score; pass preds_df or weights_path.")
         if splits is None:
             gt = self.split_df
         else:
@@ -633,7 +620,6 @@ class Evaluation:
         self._restore_transliterated_labels()
         self._drop_unknown_pred_classes()
         # Backends score the raw predictions (YOLO val style); no conf/NMS preprocessing.
-        validate_dataframes(self._raw_preds_df, self.gt_df)
         split_image_names = self.gt_df["image_name"].unique().tolist()
         logger.info(f"Computing metrics with the '{backend}' backend on split '{split}'...")
         return compute_detection_metrics(
@@ -645,9 +631,7 @@ class Evaluation:
         )
 
     def _get_metrics_as_df(self) -> pd.DataFrame:
-        return pd.DataFrame.from_dict(
-            {k: v.model_dump() for k, v in self.metrics.items()}, orient="index"
-        )
+        return pd.DataFrame.from_dict({k: v.model_dump() for k, v in self.metrics.items()}, orient="index")
 
     def get_dashboards(
         self,
@@ -792,9 +776,7 @@ class Evaluation:
                     gt_type[m.gt_index] = "FN" if (filtered and m.type == "TP") else m.type
 
         gt_df = self.gt_df.copy()
-        preds_df = self.preds_df[
-            self.preds_df["image_name"].isin(self.gt_df["image_name"].unique())
-        ].copy()
+        preds_df = self.preds_df[self.preds_df["image_name"].isin(self.gt_df["image_name"].unique())].copy()
         gt_df["predict_type"] = [gt_type.get(i, "FN") for i in gt_df.index]
         preds_df["predict_type"] = [pred_type.get(i, "FP") for i in preds_df.index]
         return gt_df, preds_df
