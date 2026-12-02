@@ -1,15 +1,17 @@
 from collections.abc import Hashable
 
-from pydantic import BaseModel, ConfigDict, computed_field
+import numpy as np
+from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 from pydantic.fields import Field
 
 from .ci import calculate_confidence_interval
+from .validation import is_real_score_scalar
 
 
 class PredictMatch(BaseModel):
     """A single pred→GT matching record produced by box matching."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    model_config = ConfigDict(arbitrary_types_allowed=True, validate_assignment=True)
 
     pred_label: str
     gt_label: str
@@ -20,6 +22,20 @@ class PredictMatch(BaseModel):
     """IoU between the prediction and the ground-truth box it is associated with
     (``gt_index``).  ``None`` when there is no associated box: a ``background``
     false positive (``gt_index == -1``) or a false negative (``pred_index == -1``)."""
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _float32_confidence(cls, value: object) -> float:
+        if not is_real_score_scalar(value):
+            raise ValueError("Prediction confidence must be a real scalar.")
+        try:
+            with np.errstate(over="ignore", under="ignore"):
+                score = float(np.asarray(value).astype(np.float32))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Prediction confidence must convert to float32.") from exc
+        if not 0 <= score <= 1:
+            raise ValueError("Prediction confidence must be finite and in [0, 1].")
+        return score
 
     @computed_field  # type: ignore[prop-decorator]
     @property

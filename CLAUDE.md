@@ -321,7 +321,7 @@ vocabulary and candidates are own-class scores plus the highest dataset score.
 COCO groups by image/class; Ultralytics rematches the complete affected image
 in original mixed-class row order, preserving equal-IoU tie behavior.
 TorchMetrics uses float32 boxes and stable float32 score order,
-while retention compares original confidence values.
+while retention compares float32 scores at the configured threshold precision.
 The `"ultralytics"` backend also fills `cm` / `class_labels` via
 `compute_ultralytics_confusion_matrix` (Ultralytics' `ConfusionMatrix.process_batch`,
 ported; conf 0.25 / IoU 0.45, transposed to the sklearn row=GT/col=pred convention);

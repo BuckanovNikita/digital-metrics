@@ -1,5 +1,6 @@
 import random
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -49,8 +50,8 @@ def test_per_class_thresholds_differ_across_classes(tiny_dataset) -> None:
     per_class = find_best_confidences(matches, classes)
 
     # class_a peaks at conf=0.85 (all 3 TP, no FP), class_c only at 0.60.
-    assert per_class["class_a"] == 0.85
-    assert per_class["class_c"] == 0.60
+    assert per_class["class_a"] == float(np.float32(0.85))
+    assert per_class["class_c"] == float(np.float32(0.60))
     assert len(set(per_class.values())) > 1  # genuinely per-class
 
 
@@ -61,7 +62,7 @@ def test_global_confidence_is_single_shared_threshold(tiny_dataset) -> None:
 
     # Mean per-class F1 is maximised at 0.60: class_a is perfect (P=R=1),
     # class_b and class_c still keep their single TP.
-    assert threshold == 0.60
+    assert threshold == float(np.float32(0.60))
 
 
 def test_global_confidence_empty_matches_returns_zero() -> None:
@@ -76,7 +77,7 @@ def test_evaluation_global_mode_applies_one_threshold(tiny_dataset) -> None:
 
     confidences = set(ev.best_confidences.values())
     assert len(confidences) == 1  # YOLO-style: one threshold for every class
-    assert confidences == {0.60}
+    assert confidences == {float(np.float32(0.60))}
 
 
 def test_evaluation_per_class_mode_is_default(tiny_dataset) -> None:
@@ -116,9 +117,9 @@ def test_find_best_confidences_handles_tied_confidences() -> None:
 
     best = find_best_confidences(matches, ["c"])["c"]
 
-    assert best == 0.9
+    assert best == float(np.float32(0.9))
     # The chosen threshold is the realizable argmax, not the inflated 0.8 point.
-    assert _realized_f1(matches, "c", 0.9) > _realized_f1(matches, "c", 0.8)
+    assert _realized_f1(matches, "c", best) > _realized_f1(matches, "c", float(np.float32(0.8)))
 
 
 def test_find_best_confidences_picks_global_realizable_optimum() -> None:
@@ -171,4 +172,4 @@ def test_global_confidence_handles_tied_confidences() -> None:
             _mk("c", "background", 0.8),
         ]
     }
-    assert find_best_global_confidence(matches, ["c"]) == 0.9
+    assert find_best_global_confidence(matches, ["c"]) == float(np.float32(0.9))

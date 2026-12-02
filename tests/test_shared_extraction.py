@@ -68,9 +68,9 @@ def test_fixed_population_and_authoritative_observations(tiny_dataset, strategy,
     matrix, labels = get_confusion_matrix(sliced, classes)
     np.testing.assert_array_equal(result.cm, matrix)
     assert result.class_labels == labels
-    assert result.gt_status["detected"].sum() == 2
-    assert result.pred_status["is_tp"].sum() == 2
-    assert len(result.pred_status) == 2
+    assert result.gt_status["detected"].sum() == 1
+    assert result.pred_status["is_tp"].sum() == 1
+    assert len(result.pred_status) == 1
     assert result.pr_curves[0].tp[-1] == 3  # AP uses removed fixed predictions too.
     for frame, original in zip((truth, prepared, raw), originals, strict=True):
         pd.testing.assert_frame_equal(frame, original)
@@ -103,7 +103,7 @@ def test_pr_scope_and_ties_are_compute_map_scope(tiny_dataset) -> None:
         truth, preds, classes=["class_a", "class_c", "absent"], image_names=["img1"]
     )
     assert curves[0].gt_count == 1 and curves[1].gt_count == 1
-    assert curves[0].confidence == [0.8, 0.8]
+    assert curves[0].confidence == [float(np.float32(0.8))] * 2
     assert curves[0].tp == [1, 1] and curves[0].fp == [0, 1]
     assert curves[2].ap50 is None
 

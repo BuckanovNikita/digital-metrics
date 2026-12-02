@@ -111,7 +111,8 @@ def test_incremental_calibration_equals_full_rematching(backend: str, mode: str)
         columns=COLS + ["confidence"],
     )
     classes = ["cat", "dog"]
-    candidates = sorted(set(preds.confidence), reverse=True)
+    scores = preds.confidence.astype(np.float32)
+    candidates = sorted(set(scores), reverse=True)
     best = {name: (Fraction(-1), 0.0) for name in classes}
     global_best, global_threshold = Fraction(-1), 0.0
     for threshold in candidates:
@@ -133,9 +134,7 @@ def test_incremental_calibration_equals_full_rematching(backend: str, mode: str)
         counts = operating_points.raw_counts(gt, preds, classes, None, calibrated, backend)
         realized = sum(Fraction(2 * tp, 2 * tp + fp + fn) for tp, fp, fn in counts.values())
         for name in classes:
-            for candidate in set(preds.loc[preds.instance_label == name, "confidence"]) | {
-                max(candidates)
-            }:
+            for candidate in set(scores[preds.instance_label == name]) | {max(candidates)}:
                 proposed = operating_points.raw_counts(
                     gt, preds, classes, None, calibrated | {name: candidate}, backend
                 )

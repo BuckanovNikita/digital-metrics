@@ -1,6 +1,4 @@
 from dataclasses import dataclass
-from decimal import Decimal
-from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -17,12 +15,10 @@ from ..matching import (
 )
 from ..types import Metrics
 from ..validation import (
-    AP_CONFIDENCE_ORDER,
-    confidence_spellings,
     normalize_image_ids,
-    numeric_confidence,
     validate_dataframes,
     validate_option,
+    validated_prediction_scores,
 )
 
 _IOU_THRESHOLDS = [round(x, 2) for x in np.arange(0.50, 0.96, 0.05)]
@@ -52,42 +48,6 @@ _GtByImg = dict[str, npt.NDArray[np.float32]]
 # The IoU matrix is ``None`` when the image has no GT of this class, so every
 # prediction there is a false positive at any threshold.
 _ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
-
-
-def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
-    scores = predictions["confidence"]
-    order_policy = predictions.attrs.get(AP_CONFIDENCE_ORDER)
-    if order_policy == "normalized_object":
-        keys = numeric_confidence(scores)
-        if all(isinstance(v, (int, float)) for v in scores):
-            # Built-in numbers and parsed text use the released float64 sort.
-            return predictions.assign(confidence=keys.astype(float)).sort_values(
-                "confidence", ascending=False
-            )
-        predictions = predictions.assign(confidence=keys)
-        if not any(isinstance(v, (Decimal, Fraction, np.longdouble)) for v in scores):
-            return predictions.sort_values("confidence", ascending=False)
-        scores = keys
-    if order_policy in ("normalized", "normalized_object"):
-        # Refine the original float64 order stably using only this population.
-        order = scores.astype(float).sort_values(ascending=False).index
-        ordered = predictions.loc[order]
-        return ordered.assign(confidence=ordered["confidence"].astype(object)).sort_values(
-            "confidence", ascending=False, kind="stable"
-        )
-    spellings = confidence_spellings(scores)
-    if isinstance(scores.dtype, pd.CategoricalDtype) or spellings == "bytes":
-        # The direct API honors raw byte or categorical order. Parse only
-        # after sorting so the reported confidence values remain numeric.
-        ordered = predictions.sort_values("confidence", ascending=False)
-        return ordered.assign(confidence=numeric_confidence(ordered["confidence"]))
-    # Retain historical text ordering across equal numeric keys.
-    preserve_ties = spellings == "string"
-    if preserve_ties:
-        predictions = predictions.sort_values("confidence", ascending=False)
-    return predictions.assign(confidence=numeric_confidence(predictions["confidence"])).sort_values(
-        "confidence", ascending=False, kind="stable" if preserve_ties else "quicksort"
-    )
 
 
 def _resolve_split_images(
@@ -237,7 +197,7 @@ def _compute_map_with_observations(
     """
     validate_option("ap_method", method, ("interp", "continuous"))
     validate_option("matching_strategy", strategy, ("greedy", "iou_prior", "hungarian"))
-    validate_dataframes(preds_df, gt_df)
+    preds_df = preds_df.assign(confidence=validated_prediction_scores(preds_df, gt_df))
     if split_image_names is not None:
         gt_df, preds_df, scope = normalize_image_ids(
             gt_df, preds_df, pd.DataFrame({"image_name": split_image_names})
@@ -279,7 +239,7 @@ def _compute_map_with_observations(
             # No GT for this class → AP stays NaN at every threshold (pre-filled).
             continue
 
-        pred_c = _sort_ap_predictions(pred_c)
+        pred_c = pred_c.sort_values("confidence", ascending=False)
         pred_boxes = pred_c[[x1, y1, x2, y2]].values.astype(np.float32)
         pred_img_ids = pred_c["image_name"].to_numpy()
 
@@ -335,8 +295,7 @@ def compute_map(
 ) -> None:
     """Compute mAP50/75/50-95 per class and mutate supplied metrics in place.
 
-    Defaults, validation order, sorting, arithmetic and absent-class NaNs are
-    identical to the legacy API. Predictions are full, unfiltered AP inputs.
+    AP ranks full, unfiltered predictions by descending float32 confidence.
     """
     _compute_map_with_observations(gt_df, preds_df, metrics, split_image_names, method, strategy)
 

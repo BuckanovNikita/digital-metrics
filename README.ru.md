@@ -38,6 +38,15 @@ uv pip install "digital-metrics[clearml]      @ git+https://github.com/Wasilkas/
 `confidence` в предсказаниях). Полная схема — в
 [docs/getting-started.ru.md](docs/getting-started.ru.md).
 
+Перед фильтрацией, NMS, сопоставлением, калибровкой и расчётом AP библиотека
+приводит `confidence` к `numpy.float32`. Заданный порог сохраняет свою точность.
+Например, при пороге Python `0.7` предсказание с оценкой `0.7` отбрасывается:
+после приведения его оценка равна `0.699999988079071`. При равных оценках NMS
+оставляет первую из перекрывающихся рамок. Исходные оценки и идентификаторы
+строк доступны в `prepare_evaluation(...).source_predictions`. Пропуски,
+комплексные числа, ошибки преобразования и результаты вне диапазона [0, 1],
+включая бесконечности и NaN, вызывают `ValueError`.
+
 ```python
 import pandas as pd
 from digital_metrics import Evaluation

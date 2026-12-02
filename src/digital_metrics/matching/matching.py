@@ -6,7 +6,12 @@ import pandas as pd
 
 from ..grouping import image_row_indices
 from ..types import PredictMatch
-from ..validation import normalize_image_ids, validate_dataframes, validate_iou, validate_option
+from ..validation import (
+    normalize_image_ids,
+    validate_iou,
+    validate_option,
+    validated_prediction_scores,
+)
 from .assignment import (
     MatchedPairs,
     assign_greedy,
@@ -67,7 +72,7 @@ def match_boxes(
     """
     validate_iou(iou_threshold)
     validate_option("matching_strategy", strategy, ("greedy", "iou_prior", "hungarian"))
-    validate_dataframes(preds_df, gt_df)
+    preds_df = preds_df.assign(confidence=validated_prediction_scores(preds_df, gt_df))
     if split_image_names is not None:
         gt_df, preds_df, scope = normalize_image_ids(
             gt_df, preds_df, pd.DataFrame({"image_name": split_image_names})
@@ -93,7 +98,7 @@ def match_boxes(
     pred_bbox = preds_df[_BBOX_COLS].to_numpy(np.float32)
     pred_label = preds_df["instance_label"].to_numpy(dtype=object)
     pred_index = preds_df.index.to_numpy()
-    pred_conf = preds_df["confidence"].to_numpy(np.float64)
+    pred_conf = preds_df["confidence"].to_numpy(np.float32)
 
     gt_rows = image_row_indices(gt_df)
     pred_rows = image_row_indices(preds_df)
@@ -157,7 +162,7 @@ def _build_matches(
     gt_indices: npt.NDArray[np.object_],
     pred_labels: npt.NDArray[np.object_],
     pred_indices: npt.NDArray[np.object_],
-    pred_confs: npt.NDArray[np.float64],
+    pred_confs: npt.NDArray[np.float32],
     *,
     cross_class_fp: bool,
 ) -> None:

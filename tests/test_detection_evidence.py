@@ -3,6 +3,7 @@
 import json
 import math
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -281,7 +282,8 @@ def test_normalized_counts_and_authoritative_tied_pr_observations() -> None:
     )
     curve = dm.pr_trace(fixed.pr_curves[0])
     assert curve.ap50 == fixed.metrics["001"].ap50
-    assert curve.samples == [(1.0, 1.0, 0.8, 1, 0), (1.0, 0.5, 0.8, 1, 1)]
+    score = float(np.float32(0.8))
+    assert curve.samples == [(1.0, 1.0, score, 1, 0), (1.0, 0.5, score, 1, 1)]
     assert dm.pr_trace(fixed.pr_curves[1]).samples == []
 
 

@@ -3,8 +3,6 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
-from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -15,14 +13,11 @@ from .matching import MatchingStrategy, compute_iou_matrix, find_duplicates_bbox
 from .preprocess import PredictionPreprocessor
 from .scoring import ConfidenceOptimization
 from .validation import (
-    AP_CONFIDENCE_ORDER,
     BBOX_COLS,
-    arrow_decimal_confidence,
     normalize_image_ids,
-    numeric_confidence,
-    validate_dataframes,
     validate_iou,
     validate_option,
+    validated_prediction_scores,
 )
 
 
@@ -103,68 +98,6 @@ def _prediction_geometry(predictions: pd.DataFrame) -> tuple[pd.DataFrame, dict[
     return numeric, excluded
 
 
-def _source_ap_scores(
-    scores: pd.Series,
-    image_names: pd.Series,
-    ground_truth_images: pd.Series,
-    requested_images: pd.Series,
-) -> pd.Series:
-    """Parse only string scores, preserving the original representation of peer values."""
-    if pd.api.types.is_numeric_dtype(scores.dtype):
-        return scores
-    observed = scores
-    if isinstance(scores.dtype, pd.CategoricalDtype):
-        # Decide once across geometry-valid evaluation rows. A split is a view
-        # of this population; an unrelated prediction cannot change its order.
-        observed = scores[
-            image_names.isin(ground_truth_images) | image_names.isin(requested_images)
-        ]
-    if not any(isinstance(value, str) for value in observed):
-        return scores
-    return pd.Series(
-        [float(value) if isinstance(value, str) else value for value in scores],
-        index=scores.index,
-        name=scores.name,
-        dtype=object,
-    )
-
-
-def _normalize_ap_confidence(ap_preds: pd.DataFrame, source: pd.Series) -> None:
-    """Apply the historical float64 AP order while retaining distinct exact scores."""
-    keys = ap_preds["confidence"]
-    if source.dtype == object and keys.dtype == object:
-        scoped = source.loc[keys.index]
-        float_order_types = (int, float, str, bytes, Decimal, Fraction, np.longdouble)
-        if not all(isinstance(v, float_order_types) for v in scoped):
-            # Parse text now, but retain typed numeric scalars until AP selects
-            # the class and image population that will actually be ranked.
-            ap_preds["confidence"] = pd.Series(
-                [float(v) if isinstance(v, (str, bytes)) else v for v in scoped],
-                index=keys.index,
-                dtype=object,
-            )
-            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized_object"
-            return
-    elif isinstance(keys.dtype, pd.ArrowDtype) and keys.dtype.kind == "f":
-        # Normalize AP after preprocessing so narrow filters keep source precision.
-        ap_preds["confidence"] = keys.astype(float)
-        return
-    elif not (
-        isinstance(source.dtype, (pd.CategoricalDtype, pd.SparseDtype))
-        or arrow_decimal_confidence(source)
-        or (isinstance(keys.dtype, np.dtype) and keys.dtype.kind == "f" and keys.dtype.itemsize > 8)
-    ):
-        return
-
-    rounded = keys.astype(float)
-    # pandas uniqueness can narrow extended floats. Compare the original
-    # numeric scalars, including sparse fill values, at their own precision.
-    if rounded.nunique() != len(set(keys)):
-        ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
-    else:
-        ap_preds["confidence"] = rounded
-
-
 def prepare_evaluation(
     ground_truth: pd.DataFrame,
     predictions: pd.DataFrame,
@@ -182,14 +115,12 @@ def prepare_evaluation(
     When supplied, 'split' selects GT rows within the scope (e.g. validation
     replay). Training and other named splits may reuse images; validation and
     test ownership must be disjoint when the input supplies both split labels.
-    Use confidence_representation="source" to keep the source numeric dtype for
-    ranking. Text is parsed into numeric scalars. AP retains raw byte spellings
-    for the historical byte ordering.
+    Both confidence_representation options use float32 for scientific decisions.
+    Source rows retain their original confidence values.
     """
     validate_option(
         "confidence_representation", confidence_representation, ("normalized", "source")
     )
-    preserve_dtype = confidence_representation == "source"
     src_gt = assign_source_ids(ground_truth, row_type="ground_truth")
     src_preds = assign_source_ids(predictions, row_type="prediction")
     src_gt, src_preds, scope = normalize_image_ids(
@@ -205,36 +136,14 @@ def prepare_evaluation(
     src_gt = src_gt.reset_index(drop=True)
     src_preds = src_preds.reset_index(drop=True)
     numeric, excluded_preds = _prediction_geometry(src_preds)
-    validate_dataframes(numeric, src_gt)
-    numeric["confidence"] = numeric_confidence(
-        numeric["confidence"], prepare=True, preserve_dtype=preserve_dtype
-    )
+    numeric["confidence"] = validated_prediction_scores(numeric, src_gt)
     ap_preds = numeric[~numeric["source_row_id"].isin(excluded_preds)].copy()
     processor = PredictionPreprocessor(
         conf_threshold=conf_threshold,
         nms_containment_threshold=nms_containment_threshold,
         nms_iou_threshold=nms_iou_threshold,
     )
-    operating = ap_preds
-    source_ap_scores = None
-    if preserve_dtype:
-        source_ap_scores = _source_ap_scores(
-            src_preds.loc[ap_preds.index, "confidence"],
-            ap_preds["image_name"],
-            src_gt["image_name"],
-            scope["image_name"],
-        )
-        if conf_threshold is not None and isinstance(source_ap_scores.dtype, pd.CategoricalDtype):
-            operating = ap_preds.assign(confidence=source_ap_scores)
-    elif conf_threshold is not None and arrow_decimal_confidence(ap_preds["confidence"]):
-        # Python Decimal compares to the exact float threshold. Arrow's native
-        # comparison promotes both operands to double in source mode.
-        operating = ap_preds.assign(confidence=ap_preds["confidence"].astype(object))
-    kept = processor.process(operating)
-    if isinstance(kept["confidence"].dtype, pd.CategoricalDtype):
-        # Return the numeric operating scores after applying the categorical filter.
-        kept = ap_preds.loc[kept.index]
-    prepared_preds = kept.reset_index(drop=True)
+    prepared_preds = processor.process(ap_preds).reset_index(drop=True)
     for source_id in ap_preds.loc[
         ~ap_preds["source_row_id"].isin(prepared_preds["source_row_id"]), "source_row_id"
     ]:
@@ -247,12 +156,6 @@ def prepare_evaluation(
     excluded_preds = {key: value for key, value in excluded_preds.items() if key in scoped_ids}
     prepared_preds = prepared_preds[prepared_preds["source_row_id"].isin(scoped_ids)].copy()
     ap_preds = ap_preds[ap_preds["source_row_id"].isin(scoped_ids)].copy()
-
-    ap_preds.attrs.pop(AP_CONFIDENCE_ORDER, None)
-    if source_ap_scores is not None:
-        ap_preds["confidence"] = source_ap_scores.loc[ap_preds.index]
-    else:
-        _normalize_ap_confidence(ap_preds, src_preds["confidence"])
 
     duplicates: list[int] = []
     if deduplicate:
