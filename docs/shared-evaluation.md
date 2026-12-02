@@ -152,7 +152,66 @@ then assigns prepared indices within the selected split.
 `ground_truth` optionally deduplicates boxes per image. `ap_predictions` retains
 valid geometry before confidence filtering and NMS. `predictions` applies
 `conf_threshold`, `nms_containment_threshold` and `nms_iou_threshold` through the
-native preprocessor. `reason_counts` counts excluded source occurrences. Geometry
+native preprocessor. Numeric strings such as `8e-1` and `0.9_5` are parsed as
+Python floats. Decimal, Fraction and extended-precision floating scores retain
+their precision for preprocessing thresholds, NMS priority and AP ranking.
+Preprocessing compares floating columns (including nullable floats) in their
+supplied dtype. At a Python threshold of 0.7, NumPy float32 and pandas
+nullable Float32 admit their stored nominal value. Arrow float32 uses its
+own scalar comparison and admits the next higher value in this example. In an object column mixing NumPy integers with numeric text,
+AP retains the pandas object-column ordering among tied scores. Equal NMS scores keep input order. When a disjoint FP just
+below 0.5 precedes a TP just above 0.5, the TP ranks first even if both scores
+display as 0.5 in the PR samples. Match records, calibration and PR sample scores use
+their established float representation. Source rows retain the supplied score
+objects and spellings.
+
+Equal AP scores can have different ranks under pandas object, NumPy and Arrow
+sorting. The default `confidence_representation="normalized"` retains the
+prepared AP route's float64 sorting for ordinary object scores, numeric text
+and Arrow numeric columns. Decimal, Fraction, extended floating-point and sparse
+scores also retain float64 tie ordering in this mode. If conversion to float64
+would collapse distinct exact scores,
+the AP column retains its exact scores and the frame records
+`attrs["digital_metrics.ap_confidence_order"] = "normalized"`. Preserve this
+attribute when reconstructing the AP frame. AP sorts by the released float64
+ordering within each class, then ranks distinct scores by their exact values.
+Equal scores retain their historical relative order. For dense object columns
+whose scalar types can require object tie ordering, preparation records `"normalized_object"` in the
+same attribute and parses numeric text and bytes. AP chooses the numeric tie
+order after selecting the class and images to score. Preserve the attribute and
+the typed confidence column together when reconstructing these frames.
+Direct `compute_map` and `build_pr_observations` retain the original pandas
+text order inside a numeric tie. For text values that differ numerically, the
+larger value ranks first. Direct AP ranks byte strings by their raw spellings,
+including when their lexical and numeric orders differ. Sparse object columns
+follow the same rule for byte spellings and keep their pandas ordering within
+ties. Normalized preparation ranks their numeric values. Direct AP uses the
+declared pandas category order for all categorical columns, including unordered
+categoricals. Default preparation ranks their numeric values. Source preparation
+retains the declared order unless an observed score is a string, in which case
+it converts each string to a float in an object column. Peer values retain
+their original types, including byte spellings. The choice uses geometry-valid rows
+from all supplied ground-truth images and explicitly requested images before
+split selection. A replay of one split therefore uses the same representation
+as a replay of the full evaluation with the same source frames.
+For ordered numeric categoricals, a source-mode preprocessing threshold equal
+to a category uses the declared category order too.
+
+Use `prepare_evaluation(..., confidence_representation="source")` when the
+caller's published AP uses the source numeric representation. This preserves
+NumPy, nullable and Arrow numeric columns and parses textual scores into an
+object column of numbers. For numeric byte strings, the AP column keeps the
+original bytes so the scorer can reproduce the source byte order. The operating
+predictions contain numeric scores. Pass `ap_predictions` to
+`evaluate_fixed` or `build_pr_observations`. For example, an Arrow float64
+column with tied scores then uses Arrow's ordering, while a string object
+column uses pandas' numeric object ordering. For Arrow decimal columns,
+source mode also compares preprocessing thresholds with Arrow's native
+decimal/float comparison. Default preparation compares each exact decimal
+against the Python threshold. Both options retain source row
+IDs and raw spellings in the evidence.
+
+`reason_counts` counts excluded source occurrences. Geometry
 reasons, in priority order, are `invalid_geometry:missing`,
 `invalid_geometry:nonnumeric`, `invalid_geometry:nonfinite`,
 `invalid_geometry:reversed_corners` and `invalid_geometry:zero_area`.
