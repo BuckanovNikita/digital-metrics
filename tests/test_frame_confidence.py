@@ -764,3 +764,42 @@ def test_multiprecision_real_true_ties_keep_object_order():
             truth, preds, images=["sample"], confidence_representation=representation
         )
         assert score(prepared, 0).pr_curves[0].tp.index(1) == expected
+
+
+def test_mixed_scores_near_smallest_binary64_compare_exactly():
+    mp = pytest.importorskip("mpmath").mp.clone()
+    mp.prec = 200
+    high = mp.ldexp(1 + mp.ldexp(1, -70), -1075)
+    equal = Fraction(2**70 + 1, 2**1145)
+    low = Fraction(2**72 + 1, 2**1147)
+    truth, preds = populations(pd.Series([low, high], dtype=object))
+    for representation in ("source", "normalized"):
+        prepared = dm.prepare_evaluation(
+            truth, preds, images=["sample"], confidence_representation=representation
+        )
+        assert score(prepared, 0).pr_curves[0].ap50 == 1
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["high"]
+    preds["confidence"] = pd.Series([high, equal], dtype=object)
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["low"]
+
+
+def test_compact_decimal_confidence_does_not_expand_its_exponent():
+    class CompactDecimal(Decimal):
+        def as_integer_ratio(self):
+            raise AssertionError("Expanded the compact decimal exponent")
+
+    mp = pytest.importorskip("mpmath").mp
+    binary = mp.ldexp(1, -(10**12))
+    truth, preds = populations(
+        pd.Series(
+            [binary, CompactDecimal("1e-301029995663"), CompactDecimal("1e-301029995665")],
+            dtype=object,
+        )
+    )
+    prepared = dm.prepare_evaluation(
+        truth, preds, images=["sample"], confidence_representation="source"
+    )
+    assert score(prepared, 0).pr_curves[0].tp == [1, 1, 1]
+    preds.loc[:, BOX] = [10, 10, 20, 20]
+    assert apply_nms(preds, 0.9, 1.01).source_row_id.tolist() == ["high"]

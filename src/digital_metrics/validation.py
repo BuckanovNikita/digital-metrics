@@ -9,12 +9,13 @@ import math
 from collections.abc import Sequence
 from decimal import Decimal
 from fractions import Fraction
-from functools import total_ordering
 from numbers import Rational, Real
 from typing import SupportsFloat, SupportsIndex
 
 import numpy as np
 import pandas as pd
+
+from ._binary_confidence import _TinyBinaryConfidence
 
 REQUIRED_COLS_GT = {
     "image_name",
@@ -110,55 +111,6 @@ def validate_row_index(index: pd.Index, name: str) -> None:
     """Match keys must be distinct from the unmatched sentinel and fully observed."""
     if not index.is_unique or any(_missing_index_part(key) or key == -1 for key in index):
         raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
-
-
-@total_ordering
-class _TinyBinaryConfidence:
-    """Compare a nonzero binary real below float64 range without expanding its exponent."""
-
-    def __init__(self, value: Real, signed_mantissa: int, exponent: int) -> None:
-        self.value = value
-        self.mantissa = signed_mantissa
-        self.exponent = exponent
-
-    def __float__(self) -> float:
-        return float(self.value)
-
-    def _compare(self, other: object) -> int | None:
-        shift = self.exponent
-        left = self.mantissa
-        if isinstance(other, _TinyBinaryConfidence):
-            right = other.mantissa
-            shift -= other.exponent
-        elif isinstance(other, (int, float, Real, Decimal)):
-            rounded = float(other)
-            if rounded:
-                return -1 if rounded > 0 else 1
-            if not other:
-                return 1 if left > 0 else -1
-            if not isinstance(other, (Fraction, Decimal)):
-                return None
-            right, denominator = other.as_integer_ratio()
-            left *= denominator
-        else:
-            return None
-        if (left < 0) != (right < 0):
-            return -1 if left < 0 else 1
-        bits = abs(left).bit_length() + shift - abs(right).bit_length()
-        if bits:
-            return 1 if (bits > 0) == (left > 0) else -1
-        # Equal leading bits bound the shift by the operands' existing sizes.
-        left <<= max(shift, 0)
-        right <<= max(-shift, 0)
-        return (left > right) - (left < right)
-
-    def __lt__(self, other: object) -> bool:
-        comparison = self._compare(other)
-        return NotImplemented if comparison is None else comparison < 0
-
-    def __eq__(self, other: object) -> bool:
-        comparison = self._compare(other)
-        return NotImplemented if comparison is None else comparison == 0
 
 
 def _object_confidence(
