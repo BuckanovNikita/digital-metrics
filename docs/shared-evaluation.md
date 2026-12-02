@@ -289,6 +289,6 @@ returns `None`.
 
 For exact replay the reducer uses the running Python's built-in `sum` divided
 by the number of available values. For `[1.0, 2**-54, 2**-54, 2**-54]` this
-gives `0.25` on CPython 3.11 and `0.25000000000000006` on CPython 3.12.
+gives `0.25000000000000006` (CPython 3.12 and later sum floats with compensation).
 The tracking API `summarize_metrics` uses NumPy's `nanmean` for its AP headline
-and returns `0.25` for these four observations on both versions.
+and returns `0.25` for these four observations.

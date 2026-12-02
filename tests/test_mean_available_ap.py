@@ -1,5 +1,3 @@
-import sys
-
 import pytest
 
 from digital_metrics import Metrics, mean_available_ap, summarize_metrics
@@ -20,9 +18,12 @@ def test_no_available_ap(values: list[float | None]) -> None:
 def test_available_ap_uses_native_python_sum_in_selection_order() -> None:
     small = 2.0**-54
     values = [1.0, small, small, small]
-    expected = 0.25 if sys.version_info < (3, 12) else 0.25000000000000006
-    assert mean_available_ap(values) == expected
+    assert mean_available_ap(values) == 0.25000000000000006
     assert mean_available_ap(reversed(values)) == 0.25000000000000006
+    # Compensated summation still depends on order for these observations.
+    ordered = [1.0, 2.0**-53, 2.0**-106, 0.75 * 2.0**-106]
+    assert mean_available_ap(ordered) == 0.25
+    assert mean_available_ap(reversed(ordered)) == 0.25000000000000006
 
 
 def test_tracking_ap_retains_its_class_table_and_mean() -> None:
