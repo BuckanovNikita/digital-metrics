@@ -8,8 +8,6 @@ independently testable. :class:`~metrics.evaluation.Evaluation` builds one at
 construction and delegates to it.
 """
 
-from __future__ import annotations
-
 import pandas as pd
 from loguru import logger
 

@@ -22,8 +22,6 @@ Run:
     uv run --with ultralytics python scripts/compare_ultralytics.py
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import numpy as np

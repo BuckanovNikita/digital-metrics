@@ -44,12 +44,12 @@ class PRObservation:
 
 
 # Per-class GT boxes keyed by image, used inside compute_map.
-_GtByImg = dict[str, npt.NDArray[np.float32]]
+type _GtByImg = dict[str, npt.NDArray[np.float32]]
 
 # One image's matching inputs for a class: (global prediction indices, IoU matrix).
 # The IoU matrix is ``None`` when the image has no GT of this class, so every
 # prediction there is a false positive at any threshold.
-_ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
+type _ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
 
 
 def _resolve_split_images(

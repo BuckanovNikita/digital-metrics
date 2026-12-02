@@ -5,8 +5,6 @@ whole dispatch — scalars, artifacts, plots and the loguru sink — without the
 optional ``clearml`` extra installed.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from loguru import logger

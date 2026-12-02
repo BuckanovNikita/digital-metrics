@@ -1,7 +1,5 @@
 """Native scoring engine: custom matching, calibration, mAP, kappa, CM."""
 
-from __future__ import annotations
-
 import numpy as np
 from loguru import logger
 from tqdm import tqdm

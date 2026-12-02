@@ -8,7 +8,7 @@ uv pip install git+https://github.com/Wasilkas/digital-metrics
 pip install git+https://github.com/Wasilkas/digital-metrics
 ```
 
-Требуется Python 3.11+. Базовая установка не тянет `torch`. Опциональные extras
+Требуется Python 3.12+. Базовая установка не тянет `torch`. Опциональные extras
 добавляют бэкенды метрик `ultralytics` / `torchmetrics` (см.
 [Внешние бэкенды метрик](backends.ru.md)) и слой
 трекинга экспериментов `clearml` (см.

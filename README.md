@@ -17,7 +17,7 @@ uv pip install git+https://github.com/Wasilkas/digital-metrics
 pip install git+https://github.com/Wasilkas/digital-metrics
 ```
 
-Requires Python 3.11+. The core install is `torch`-free. Optional extras add the
+Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
 `ultralytics` / `torchmetrics` metrics backends and the `clearml`
 experiment-tracking layer:
 

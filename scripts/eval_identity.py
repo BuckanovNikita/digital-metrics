@@ -18,8 +18,6 @@ Notes:
       val-derived threshold (a sampling artifact, not a real miss).
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import numpy as np

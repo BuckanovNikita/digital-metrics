@@ -14,8 +14,6 @@ torch-free. Pick one with ``pip install digital-metrics[ultralytics]`` or
 ``digital-metrics[torchmetrics]``.
 """
 
-from __future__ import annotations
-
 from typing import get_args
 
 import pandas as pd

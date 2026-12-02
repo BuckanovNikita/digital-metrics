@@ -16,8 +16,6 @@ GPU-memory knobs (all go in ``predict_kwargs``):
     device — "0" for the first GPU, "cpu" to force CPU.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
