@@ -11,7 +11,7 @@ import pandas as pd
 from .fixed import FixedEvaluationResult
 from .preparation import PreparedEvaluation
 from .types import PredictMatch
-from .validation import validate_row_index
+from .validation import prediction_confidence, validate_row_index
 
 
 class Relationship(TypedDict):
@@ -112,13 +112,14 @@ def _rows(
     reasons: list[str | None] = []
     limits: list[float | None] = []
     below: list[bool | None] = []
-    for row in rows.to_dict(orient="records"):
+    scores = prediction_confidence(rows["confidence"]).tolist() if prediction else []
+    for position, row in enumerate(rows.to_dict(orient="records")):
         source_id = str(row["source_row_id"])
         label = str(row["instance_label"])
         reason = excluded.get(source_id)
         limit = thresholds.get(label) if prediction else None
         limits.append(limit)
-        below.append(float(row["confidence"]) < limit if limit is not None else None)
+        below.append(scores[position] < limit if limit is not None else None)
         associations = post.get(source_id, [])
         if reason is not None:
             status = "excluded"

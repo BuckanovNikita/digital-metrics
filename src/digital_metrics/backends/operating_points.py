@@ -15,8 +15,8 @@ from ..validation import (
     BBOX_COLS,
     drop_na_labels,
     normalize_image_ids,
-    validate_dataframes,
     validate_option,
+    validated_prediction_scores,
 )
 
 
@@ -26,7 +26,7 @@ def prepare_inputs(
     classes: list[str] | None,
     images: list[str] | None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    validate_dataframes(preds, gt)
+    preds = preds.assign(confidence=validated_prediction_scores(preds, gt))
     if images is not None:
         gt, preds, scope_frame = normalize_image_ids(
             gt, preds, pd.DataFrame({"image_name": images})
@@ -97,10 +97,9 @@ def _prepare_groups(
             from ultralytics.utils.metrics import box_iou
 
             iou = box_iou(torch.tensor(target), torch.tensor(boxes)).cpu().numpy().T
+        # Widen float32 scores so scalar threshold comparisons retain caller precision.
         scores = group["confidence"].to_numpy(np.float64)
-        # The AP adapter sends float32 scores to COCO. Quantization can create
-        # ties; their stable order must remain the original DataFrame order.
-        order = np.argsort(-scores.astype(np.float32), kind="stable")
+        order = np.argsort(-scores, kind="stable")
         groups.append(
             _ImageGroup(
                 classes,
@@ -163,7 +162,7 @@ def raw_counts(
     threshold: float | dict[str, float],
     backend: Literal["ultralytics", "torchmetrics"],
 ) -> dict[str, tuple[int, int, int]]:
-    """Retain original confidence >= threshold and apply backend matching.
+    """Retain float32 confidence >= threshold and apply backend matching.
 
     COCO boxes and stable score ordering use the same float32 inputs as the AP
     adapter, with its 100 detections per image/class limit. Ultralytics retains

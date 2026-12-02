@@ -7,15 +7,10 @@ validate ground-truth / prediction DataFrames without importing each other.
 
 import math
 from collections.abc import Sequence
-from decimal import Decimal
-from fractions import Fraction
-from numbers import Rational, Real
-from typing import SupportsFloat, SupportsIndex
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
-
-from ._binary_confidence import _TinyBinaryConfidence
 
 REQUIRED_COLS_GT = {
     "image_name",
@@ -113,100 +108,38 @@ def validate_row_index(index: pd.Index, name: str) -> None:
         raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
 
 
-def _object_confidence(
-    value: str | bytes | SupportsFloat | SupportsIndex,
-) -> Decimal | Fraction | float | Real | _TinyBinaryConfidence:
-    if isinstance(value, (Decimal, Fraction, _TinyBinaryConfidence)):
-        return value
-    if isinstance(value, np.longdouble) and np.isfinite(value):
-        # Extended NumPy floats do not compare directly with Decimal/Fraction.
-        return Fraction(*value.as_integer_ratio())
-    if isinstance(value, (str, bytes, int, float, np.generic)):
-        return float(value)
-    if isinstance(value, Rational):
-        return Fraction(int(value.numerator), int(value.denominator))
-    if isinstance(value, Real):
-        # SymPy Float and mpmath mpf share the libmp binary representation.
-        # Fraction keys also compare exactly with Decimal and native floats.
-        binary = getattr(value, "_mpf_", None)
-        if binary is not None:
-            sign, mantissa, exponent, _ = binary
-            rounded = float(value)
-            if not mantissa or not math.isfinite(rounded):
-                return rounded
-            signed = -int(mantissa) if sign else int(mantissa)
-            if rounded == 0:
-                # The exponent can be arbitrarily negative. Keep its compact
-                # native representation instead of allocating a huge denominator.
-                return _TinyBinaryConfidence(value, signed, exponent)
-            if exponent >= 0:
-                return Fraction(signed << exponent)
-            return Fraction(signed, 1 << -exponent)
-        return value
-    return float(value)
-
-
-# Ranking policy on prepared AP frames that retain typed confidence values.
-AP_CONFIDENCE_ORDER = "digital_metrics.ap_confidence_order"
-
-
-def arrow_decimal_confidence(scores: pd.Series) -> bool:
-    """Arrow decimal values, including categoricals backed by an Arrow decimal index."""
-    dtype = scores.dtype
-    if isinstance(dtype, pd.CategoricalDtype):
-        dtype = scores.cat.categories.dtype
-    return isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal
-
-
-def confidence_spellings(scores: pd.Series) -> str:
-    """Identify text or byte spellings without changing the array used to sort rows."""
-    dtype = scores.dtype
-    if isinstance(dtype, pd.ArrowDtype):
-        if dtype.type is bytes:
-            return "bytes"
-    elif dtype.kind in "OS":
-        # infer_dtype on a sparse Series describes its container. Inspect the
-        # actual values, including any fill values present in this population.
-        return pd.api.types.infer_dtype(scores.to_numpy(dtype=object))
-    return "string" if pd.api.types.is_string_dtype(scores) else "numeric"
-
-
-def numeric_confidence(
-    scores: pd.Series, *, prepare: bool = False, preserve_dtype: bool = False
-) -> pd.Series:
-    """Parse decision keys, retaining the score dtype used for legacy AP ties."""
-    dtype = scores.dtype
-    if isinstance(dtype, pd.ArrowDtype) and dtype.type is Decimal:
-        return scores
-    if dtype.kind == "f" or (dtype.kind in "biu" and (not prepare or preserve_dtype)):
-        return scores
-    if dtype.kind == "O" and not isinstance(dtype, pd.StringDtype) and not scores.empty:
-        # NumPy narrow scalars also use their precision for threshold
-        # comparisons inside a mixed object column. Between scores, compare
-        # their represented values without rounding a higher-precision peer.
-        keys = [
-            value
-            if prepare and isinstance(value, (np.float16, np.float32))
-            else _object_confidence(value)
-            for value in scores
-        ]
-        # Prepared built-in scores historically use float64. Inspect the source scalars
-        # before parsing: typed numeric objects need the object-column AP tie order.
-        as_float = (
-            prepare
-            and not preserve_dtype
-            and all(isinstance(value, (str, bytes, int, float)) for value in scores)
+def prediction_confidence(scores: pd.Series) -> npt.NDArray[np.float32]:
+    """Convert to real float32 probabilities, preserving each row position."""
+    message = (
+        "Predictions confidence must be numeric and finite in [0, 1] after float32 conversion."
+    )
+    values = scores.to_numpy()
+    if values.dtype.kind in "cmM" or (
+        values.dtype.kind == "O"
+        and any(
+            isinstance(v, (complex, np.complexfloating, np.datetime64, np.timedelta64))
+            for v in values
         )
-        return pd.Series(
-            keys, index=scores.index, dtype=float if as_float else object, name=scores.name
-        )
-    numeric = scores.astype(float)
-    if preserve_dtype and pd.api.types.is_string_dtype(scores):
-        return numeric.astype(object)
-    return numeric
+    ):
+        raise ValueError(message)
+    try:
+        with np.errstate(over="ignore", under="ignore"):
+            result = scores.astype(np.float32).to_numpy(dtype=np.float32)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not np.isfinite(result).all() or ((result < 0) | (result > 1)).any():
+        raise ValueError(message)
+    return result
 
 
 def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
+    """Validate prediction and ground-truth inputs for scoring."""
+    validated_prediction_scores(preds_df, gt_df)
+
+
+def validated_prediction_scores(
+    preds_df: pd.DataFrame, gt_df: pd.DataFrame
+) -> npt.NDArray[np.float32]:
     """Validate the prediction and ground-truth DataFrames before scoring.
 
     Args:
@@ -254,9 +187,4 @@ def validate_dataframes(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> None:
             raise ValueError(f"{name} boxes must have ordered corners and positive area.")
         if not np.isfinite(coordinates).all():
             raise ValueError(f"{name} boxes must have complete finite coordinates.")
-    try:
-        confidences = numeric_confidence(preds_df["confidence"])
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Predictions confidence must be numeric and finite.") from exc
-    if not confidences.between(0, 1).all():
-        raise ValueError("Predictions confidence must be numeric and finite.")
+    return prediction_confidence(preds_df["confidence"])

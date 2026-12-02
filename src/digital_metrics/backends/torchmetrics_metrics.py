@@ -305,7 +305,7 @@ def compute_torchmetrics_metrics(
             empty images (no GT). Predictions on those images are counted as
             false positives. Defaults to the images present in ``gt_df``.
         conf_threshold: ``None`` uses the backend's unthresholded summary.
-            A float or per-class dict retains original confidence >= threshold
+            A float or per-class dict retains float32 confidence >= threshold
             and reports exact IoU-0.50 counts and P/R/F1 using torchmetrics matching.
             AP always uses the full prediction set.
 

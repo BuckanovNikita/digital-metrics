@@ -109,7 +109,7 @@ def test_coco_actual_events(case: str) -> None:
 
     gt, preds = dataset(case)
     # Use the actual TorchMetrics adapter tensor precision, not an idealized
-    # float64 COCO input. Retention still compares original confidence values.
+    # float64 COCO input. Retention compares float32 scores to the configured threshold.
     original_gt, original_preds = gt.copy(), preds.copy()
     gt[COLS[2:]] = gt[COLS[2:]].astype(np.float32)
     preds[COLS[2:] + ["confidence"]] = preds[COLS[2:] + ["confidence"]].astype(np.float32)
@@ -217,7 +217,8 @@ def validator_counts(
     from ultralytics.utils.metrics import box_iou
 
     thresholds = preds.instance_label.map(threshold) if isinstance(threshold, dict) else threshold
-    preds = preds[preds.confidence >= thresholds]
+    scores = preds.confidence.astype(np.float32).astype(np.float64)
+    preds = preds[scores >= thresholds]
     validator = object.__new__(BaseValidator)
     validator.iouv = torch.linspace(0.5, 0.95, 10)
     correct = validator.match_predictions(
@@ -258,7 +259,7 @@ def test_mixed_class_calibration_matches_whole_image_validator(mode: str, *, rev
     preds.confidence = [0.9, 0.7, 0.8, 0.5, 0.7, 0.4, 0.9, 0.8]
     if reverse:
         gt, preds = gt.iloc[::-1], preds.iloc[::-1]
-    candidates = sorted(set(preds.confidence), reverse=True)
+    candidates = sorted(set(preds.confidence.astype(np.float32)), reverse=True)
     best = {name: (Fraction(-1), 0.0) for name in ["0", "1"]}
     global_best, global_threshold = Fraction(-1), 0.0
     for threshold in candidates:
@@ -312,9 +313,9 @@ def test_ultralytics_per_class_calibration_uses_realized_dictionary(
     actual = objective(thresholds)
     assert actual >= objective({"0": 0.9, "1": 0.9})
     for name in ["0", "1"]:
-        candidates = set(preds.loc[preds.instance_label == name, "confidence"]) | {
-            float(preds.confidence.max())
-        }
+        candidates = set(
+            preds.loc[preds.instance_label == name, "confidence"].astype(np.float32)
+        ) | {float(np.float32(preds.confidence.max()))}
         for threshold in candidates:
             proposal = thresholds | {name: threshold}
             proposed = objective(proposal)
@@ -324,3 +325,18 @@ def test_ultralytics_per_class_calibration_uses_realized_dictionary(
     assert raw_counts(gt, preds, classes, None, thresholds, "ultralytics") == validator_counts(
         gt, preds, thresholds
     )
+
+
+@pytest.mark.parametrize("backend", ["torchmetrics", "ultralytics"])
+@pytest.mark.parametrize(("low", "high", "cutoff"), [(0.7, 0.70000005, 0.7), (0, 1e-45, 5e-324)])
+def test_backend_retention_compares_float32_scores_to_configured_threshold(
+    backend, low, high, cutoff
+):
+    if backend == "ultralytics":
+        pytest.importorskip("ultralytics")
+    gt, preds = dataset("empty_fp")
+    preds["confidence"] = [high, low]
+    for threshold in (cutoff, {"cat": cutoff}):
+        assert raw_counts(gt, preds, ["cat"], ["positive", "negative"], threshold, backend) == {
+            "cat": (1, 0, 0)
+        }

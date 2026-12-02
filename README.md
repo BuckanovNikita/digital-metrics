@@ -38,6 +38,12 @@ Both DataFrames use the same columns: `image_name`, `instance_label`,
 `confidence` on predictions). Full schema in
 [docs/getting-started.md](docs/getting-started.md).
 
+Prediction confidence is converted to NumPy float32 before filtering, NMS,
+matching, calibration and AP. Configured thresholds keep their precision.
+For example, the float32 score for `0.7` falls below a Python threshold of
+`0.7`. Source values and occurrence IDs are available in
+`prepare_evaluation(...).source_predictions`.
+
 ```python
 import pandas as pd
 from digital_metrics import Evaluation

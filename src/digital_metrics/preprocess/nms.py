@@ -5,7 +5,7 @@ import numpy.typing as npt
 import pandas as pd
 
 from ..matching import compute_iou_matrix
-from ..validation import REQUIRED_COLS_GT, numeric_confidence, validate_dataframes, validate_iou
+from ..validation import REQUIRED_COLS_GT, validate_iou, validated_prediction_scores
 
 _BBOX_COLS = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
 
@@ -58,15 +58,8 @@ def filter_by_confidence(
         Filtered DataFrame (same index, same column order).
     """
     validate_iou(threshold)
-    validate_dataframes(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
-    scores = preds_df["confidence"]
-    if (
-        isinstance(scores.dtype, pd.CategoricalDtype)
-        and scores.cat.ordered
-        and threshold in scores.cat.categories
-    ):
-        return preds_df[scores >= threshold]
-    return preds_df[numeric_confidence(scores, prepare=True) >= threshold]
+    scores = validated_prediction_scores(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
+    return preds_df[scores.astype(np.float64) >= threshold]
 
 
 def apply_nms(
@@ -97,7 +90,7 @@ def apply_nms(
     for value in (same_class_containment_threshold, cross_class_iou_threshold):
         if not math.isfinite(value) or value < 0:
             raise ValueError("NMS thresholds must be finite and nonnegative.")
-    validate_dataframes(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
+    conf_all = validated_prediction_scores(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
     if len(preds_df) == 0:
         return preds_df
 
@@ -105,7 +98,6 @@ def apply_nms(
     # otherwise dominates the loop when there are tens of thousands of images.
     boxes_all = preds_df[_BBOX_COLS].to_numpy(np.float32)
     labels_all = preds_df["instance_label"].to_numpy(dtype=object)
-    conf_all = numeric_confidence(preds_df["confidence"]).to_numpy()
 
     # Positional keep mask, so the result is independent of the index (duplicate
     # labels are safe) and preserves the original row order.
@@ -115,10 +107,7 @@ def apply_nms(
         # Sort this image's rows by confidence descending (stable, matching the
         # original per-group sort_values ordering for tied confidences).
         positions = np.asarray(raw_positions)
-        # Reverse before and after the stable ascending sort to preserve ties
-        # without negating Decimal scores under the active decimal context.
-        reverse = positions[::-1]
-        order = reverse[np.argsort(conf_all[reverse], kind="stable")[::-1]]
+        order = positions[np.argsort(-conf_all[positions], kind="stable")]
         boxes = boxes_all[order]
         labels = labels_all[order]
         n = len(order)

@@ -95,7 +95,7 @@ coco = ev.compute_metrics_torchmetrics(split="test")
   `model.val()` does); `find_best_confs` and the preprocessing thresholds do not
   apply.
 - **Calibration** — without calibration the backend uses its native summary.
-  With `calibration_split="val"`, calibration searches original confidence tie
+  With `calibration_split="val"`, calibration searches float32 confidence tie
   groups. Global scalar search and independent COCO per-class search are exact
   on the observed-score grid, with the highest equal optimum. Ultralytics
   `per_class` uses deterministic coordinate ascent on realized whole-image
@@ -109,7 +109,7 @@ coco = ev.compute_metrics_torchmetrics(split="test")
   changed image/class; Ultralytics rematches the complete changed image in
   original mixed-class row order, including its equal-IoU tie behavior. COCO uses
   float32 boxes and stable float32 score ordering, matching the TorchMetrics AP adapter; retention compares the
-  original confidence to the threshold. Standalone `find_*_confidence` and
+  float32 confidence to the configured threshold. Standalone `find_*_confidence` and
   `compute_*_metrics(..., conf_threshold=...)` expose these same contracts.
 
   ```python
