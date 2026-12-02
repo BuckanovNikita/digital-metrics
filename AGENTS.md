@@ -38,8 +38,6 @@ uv build                                                        # wheel/sdist (r
 ```
 
 - Coverage: `uv run --locked --no-sync pytest --cov=src/digital_metrics tests/`.
-- `tests/test_local_release.py` builds real throwaway Git repositories and runs `uv lock --offline`,
-  Python Semantic Release and `prek` against a fixture hook config; it is slower than the rest of the suite.
 - Backend tests (`test_ultralytics_metrics.py`, `test_torchmetrics_metrics.py`) skip unless the
   extra is installed. Run them after `uv sync --extra <name>` when touching `backends/`.
 - There is no CI. The checks above are the gate before a PR is marked ready.
@@ -132,9 +130,10 @@ uv build                                                        # wheel/sdist (r
 ## Known pitfalls
 
 - `.pre-commit-config.yaml` and `local_release.py --install-hooks` are upstream files; the `prek` dev
-  pin and the prek calls in `local_release.py` are fork changes. They stay because the upstream-owned
-  `tests/test_local_release.py` needs a hook runner. Agents do not install hooks, so a release
-  commit is ungated: run the Checks above on `main` before invoking a release.
+  pin and the prek calls in `local_release.py` are fork changes. The pin stays because
+  `local_release.py` runs `prek` for `--install-hooks` and before retrying a failed tag. The release
+  helper has no automated tests: tests cover product code only. Agents do not install hooks, so a
+  release commit is ungated: run the Checks above on `main` before invoking a release.
 - `scripts/eval.py` overwrites `fixtures/eval_*.csv/json`; it pins `greedy`/`continuous`, unlike the
   `Evaluation` defaults.
 - `ruff` excludes `.agents`, `agent`, `.claude`; pass `--force-exclude` when giving explicit paths.

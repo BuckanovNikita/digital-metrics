@@ -3,6 +3,11 @@ import math
 import scipy.stats as st
 
 
+def validate_confidence_level(confidence_level: float) -> None:
+    if not math.isfinite(confidence_level) or not 0 < confidence_level < 1:
+        raise ValueError("confidence_level must be finite and in (0, 1).")
+
+
 def calculate_confidence_interval(
     positives: float,
     total: float,
@@ -23,8 +28,7 @@ def calculate_confidence_interval(
     if method != "wilson":
         raise ValueError(f"Unknown method: {method!r}. Only 'wilson' is supported.")
 
-    if not math.isfinite(confidence_level) or not 0 < confidence_level < 1:
-        raise ValueError("confidence_level must be finite and in (0, 1).")
+    validate_confidence_level(confidence_level)
     if not math.isfinite(positives) or not math.isfinite(total) or not 0 <= positives <= total:
         raise ValueError("Counts must be finite and satisfy 0 <= positives <= total.")
     if total == 0:

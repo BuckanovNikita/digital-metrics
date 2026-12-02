@@ -87,7 +87,6 @@ dev = [
     "prek==0.5.10",
     "python-semantic-release>=10.5,<11",
     "ruff>=0.15.16",
-    "pyyaml>=6.0.3",
 ]
 
 [tool.semantic_release]

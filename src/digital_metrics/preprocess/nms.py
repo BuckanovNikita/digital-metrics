@@ -5,9 +5,7 @@ import numpy.typing as npt
 import pandas as pd
 
 from ..matching import compute_iou_matrix
-from ..validation import REQUIRED_COLS_GT, validate_iou, validated_prediction_scores
-
-_BBOX_COLS = ["bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"]
+from ..validation import BBOX_COLS, validate_iou, validated_predictions
 
 
 def _compute_containment_matrix(
@@ -58,7 +56,7 @@ def filter_by_confidence(
         Filtered DataFrame (same index, same column order).
     """
     validate_iou(threshold)
-    scores = validated_prediction_scores(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
+    scores = validated_predictions(preds_df)
     return preds_df[scores.astype(np.float64) >= threshold]
 
 
@@ -90,13 +88,13 @@ def apply_nms(
     for value in (same_class_containment_threshold, cross_class_iou_threshold):
         if not math.isfinite(value) or value < 0:
             raise ValueError("NMS thresholds must be finite and nonnegative.")
-    conf_all = validated_prediction_scores(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
+    conf_all = validated_predictions(preds_df)
     if len(preds_df) == 0:
         return preds_df
 
     # Extract columns to numpy once; per-image sort_values + column selection
     # otherwise dominates the loop when there are tens of thousands of images.
-    boxes_all = preds_df[_BBOX_COLS].to_numpy(np.float32)
+    boxes_all = preds_df[BBOX_COLS].to_numpy(np.float32)
     labels_all = preds_df["instance_label"].to_numpy(dtype=object)
 
     # Positional keep mask, so the result is independent of the index (duplicate

@@ -535,7 +535,6 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "python-semantic-release" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -565,7 +564,6 @@ dev = [
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "python-semantic-release", specifier = ">=10.5,<11" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", specifier = ">=0.15.16" },
 ]
 

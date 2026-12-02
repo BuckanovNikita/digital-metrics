@@ -89,22 +89,20 @@ class Metrics(BaseModel):
     ap50_95: float = Field(default=0)
     cohen_kappa: float = Field(default=0)
 
+    def _wilson_interval(self, errors: float, confidence_level: float = 0.95) -> tuple[float, float]:
+        """Wilson bounds of TP against ``errors`` (FP or FN); NaN when counts are not observed."""
+        if not self.counts_observed:
+            return float("nan"), float("nan")
+        return calculate_confidence_interval(self.tp, self.tp + errors, confidence_level=confidence_level)
+
     # Read current mutable counts every time, including during serialization.
     @property
     def _precision_ci(self) -> tuple[float, float]:
-        return (
-            calculate_confidence_interval(self.tp, self.tp + self.fp)
-            if self.counts_observed
-            else (float("nan"), float("nan"))
-        )
+        return self._wilson_interval(self.fp)
 
     @property
     def _recall_ci(self) -> tuple[float, float]:
-        return (
-            calculate_confidence_interval(self.tp, self.tp + self.fn)
-            if self.counts_observed
-            else (float("nan"), float("nan"))
-        )
+        return self._wilson_interval(self.fn)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

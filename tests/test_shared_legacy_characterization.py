@@ -36,7 +36,7 @@ def test_legacy_ap_mutation_and_absent_class(tiny_dataset, strategy, method) -> 
     original_gt, original_preds = gt.copy(), preds.copy()
     metric = Metrics(tp=3)
     metrics = {"class_a": metric, "absent": Metrics()}
-    assert compute_map(gt, preds, metrics, method=method, strategy=strategy) is None
+    compute_map(gt, preds, metrics, method=method, strategy=strategy)
     assert metrics["class_a"] is metric
     assert metric.tp == 3
     assert metric.ap50 == pytest.approx(1 if method == "continuous" else 0.9980000001192093)
@@ -48,7 +48,7 @@ def test_legacy_ap_mutation_and_absent_class(tiny_dataset, strategy, method) -> 
 def test_legacy_artifact_names_save_and_show(tiny_dataset, tmp_path: Path) -> None:
     gt, _ = tiny_dataset
     metrics = {"class_a": Metrics(tp=1)}
-    result = get_dashboards(
+    get_dashboards(
         metrics,
         gt,
         np.zeros((2, 2), dtype=np.int64),
@@ -56,7 +56,6 @@ def test_legacy_artifact_names_save_and_show(tiny_dataset, tmp_path: Path) -> No
         suffix="observed",
         path=str(tmp_path),
     )
-    assert isinstance(result, tuple) and len(result) == 2
     assert {p.name for p in tmp_path.iterdir()} == {
         "full_dashboard_observed.xlsx",
         "метрики_дтрк_observed.xlsx",

@@ -184,12 +184,11 @@ class Evaluation:
             # Placeholder until predictions are generated (predict_to_dataframe).
             preds_df = pd.DataFrame(columns=sorted(REQUIRED_COLS_PREDS))
 
-        self.preds_df: pd.DataFrame = preds_df.copy()
+        validate_dataframes(preds_df, split_df)
+        self.split_df: pd.DataFrame
+        self.preds_df: pd.DataFrame
+        self.split_df, self.preds_df = normalize_image_ids(split_df, preds_df)
         self._raw_preds_df: pd.DataFrame = self.preds_df.copy()
-        self.split_df: pd.DataFrame = split_df.copy()
-        validate_dataframes(self._raw_preds_df, self.split_df)
-        self.split_df, self.preds_df = normalize_image_ids(self.split_df, self.preds_df)
-        self._raw_preds_df = self.preds_df.copy()
         validate_split_ownership(self.split_df)
         self.gt_df: pd.DataFrame | None = None
 
@@ -371,8 +370,9 @@ class Evaluation:
         """Infer ``image_paths`` and store them, optionally extending prior results."""
         id_by_source: dict[str, str] = {}
         if "image_path" in self.split_df:
+            names_by_path = self.split_df.groupby("image_path", sort=False)["image_name"].unique().to_dict()
             for path in image_paths:
-                values = self.split_df.loc[self.split_df["image_path"] == path, "image_name"].unique()
+                values = names_by_path.get(path, ())
                 if len(values) != 1:
                     raise ValueError("Each inference image_path must map to one image_name.")
                 key = (
@@ -439,7 +439,6 @@ class Evaluation:
         self._call(split, find_best_confs=find_best_confs, calibration_split=calibration_split)
 
     def _define_gt(self, split: str = "all") -> None:
-        validate_split(self.split_df, split)
         self.gt_df = deepcopy(self.split_df) if split == "all" else self.split_df.query("split == @split")
 
     def _restore_transliterated_labels(self) -> None:
@@ -621,7 +620,6 @@ class Evaluation:
         self._restore_transliterated_labels()
         self._drop_unknown_pred_classes()
         # Backends score the raw predictions (YOLO val style); no conf/NMS preprocessing.
-        validate_dataframes(self._raw_preds_df, self.gt_df)
         split_image_names = self.gt_df["image_name"].unique().tolist()
         logger.info(f"Computing metrics with the '{backend}' backend on split '{split}'...")
         return compute_detection_metrics(

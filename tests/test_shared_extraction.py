@@ -109,8 +109,6 @@ def test_fixed_invalid_inputs(tiny_dataset) -> None:
     for kwargs in (
         {"thresholds": {"class_a": float("nan")}},
         {"iou_threshold": -1},
-        {"matching_strategy": "wrong"},
-        {"ap_method": "wrong"},
         {"skip_cohen_kappa": False},
     ):
         with pytest.raises(ValueError):

@@ -11,7 +11,7 @@ is easy to test in isolation.
 import pandas as pd
 from loguru import logger
 
-from ..validation import REQUIRED_COLS_GT, validate_dataframes, validate_iou
+from ..validation import validate_iou, validated_predictions
 from .nms import apply_nms, filter_by_confidence
 
 # Sentinel passed to apply_nms to disable a suppression type (threshold > 1 can
@@ -64,7 +64,7 @@ class PredictionPreprocessor:
         When no threshold is configured this is a no-op and the frame is returned
         unchanged. Each suppression step logs how many rows it removed.
         """
-        validate_dataframes(preds_df, pd.DataFrame(columns=sorted(REQUIRED_COLS_GT)))
+        validated_predictions(preds_df)
         result = preds_df
         if self._conf_threshold is not None:
             n_before = len(result)

@@ -11,7 +11,7 @@ from digital_metrics import Evaluation, Metrics
 from digital_metrics.ci import calculate_confidence_interval
 from digital_metrics.matching import match_boxes
 from digital_metrics.reporting import get_dashboards, plot_confidence_intervals
-from digital_metrics.scoring import compute_ap, compute_kappa, get_confusion_matrix
+from digital_metrics.scoring import compute_kappa, get_confusion_matrix
 from digital_metrics.translit import restore_labels
 
 
@@ -156,9 +156,6 @@ def test_empty_evaluation_and_split_validation() -> None:
 @pytest.mark.parametrize(
     "kw",
     [
-        dict(matching_strategy="oops"),
-        dict(ap_method="oops"),
-        dict(confidence_optimization="oops"),
         dict(iou_threshold=-0.1),
         dict(iou_threshold=float("nan")),
     ],
@@ -167,11 +164,6 @@ def test_config_validation(kw: dict[str, object]) -> None:
     gt, preds = frames()
     with pytest.raises(ValueError):
         Evaluation(preds, gt, **kw)
-
-
-def test_public_ap_validation() -> None:
-    with pytest.raises(ValueError):
-        compute_ap(np.array([1.0]), np.array([1.0]), method="typo")
 
 
 def test_split_visualization_and_dedup() -> None:

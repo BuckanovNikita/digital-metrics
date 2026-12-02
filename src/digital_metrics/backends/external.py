@@ -16,15 +16,14 @@ torch-free. Pick one with ``pip install digital-metrics[ultralytics]`` or
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+from typing import get_args
 
 import pandas as pd
 
 from ..types import DetectionMetrics
+from .operating_points import Backend
 from .torchmetrics_metrics import compute_torchmetrics_metrics
 from .ultralytics_metrics import compute_ultralytics_metrics
-
-Backend = Literal["ultralytics", "torchmetrics"]
 
 
 def compute_detection_metrics(

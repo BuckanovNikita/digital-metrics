@@ -16,8 +16,10 @@ from ..matching import (
 from ..types import Metrics
 from ..validation import (
     normalize_image_ids,
+    normalize_scoped_image_ids,
+    validate_ap_method,
     validate_dataframes,
-    validate_option,
+    validate_matching_strategy,
     validated_prediction_scores,
 )
 
@@ -79,7 +81,7 @@ def compute_ap(
     over 101 equally-spaced recall points.  Returns 0.0 when no predictions
     were made (empty recall array).
     """
-    validate_option("ap_method", method, ("interp", "continuous"))
+    validate_ap_method(method)
     if method == "interp":
         if len(recall) == 0:
             return 0.0
@@ -195,14 +197,10 @@ def _compute_map_with_observations(
             ``"hungarian"`` (globally optimal per-image assignment via
             ``scipy.optimize.linear_sum_assignment``).
     """
-    validate_option("ap_method", method, ("interp", "continuous"))
-    validate_option("matching_strategy", strategy, ("greedy", "iou_prior", "hungarian"))
+    validate_ap_method(method)
+    validate_matching_strategy(strategy)
     preds_df = preds_df.assign(confidence=validated_prediction_scores(preds_df, gt_df))
-    if split_image_names is not None:
-        gt_df, preds_df, scope = normalize_image_ids(gt_df, preds_df, pd.DataFrame({"image_name": split_image_names}))
-        split_image_names = scope["image_name"].tolist()
-    else:
-        gt_df, preds_df = normalize_image_ids(gt_df, preds_df)
+    gt_df, preds_df, split_image_names = normalize_scoped_image_ids(gt_df, preds_df, split_image_names)
     x1, y1, x2, y2 = "bbox_x_tl", "bbox_y_tl", "bbox_x_br", "bbox_y_br"
 
     split_images = _resolve_split_images(gt_df, split_image_names)
@@ -259,7 +257,7 @@ def _compute_map_with_observations(
                         confidence=pred_c["confidence"].astype(float).tolist(),
                         tp=tp_cum.astype(int).tolist(),
                         fp=fp_cum.astype(int).tolist(),
-                        gt_count=int(npos),
+                        gt_count=npos,
                         ap50=ap_per_class[c][thr],
                         integration_method=method,
                     )
@@ -309,8 +307,8 @@ def build_pr_observations(
     Explicit image scope limits both populations. Classes absent from scoped
     ground truth have no observations and unavailable AP50.
     """
-    validate_option("ap_method", ap_method, ("interp", "continuous"))
-    validate_option("matching_strategy", matching_strategy, ("greedy", "iou_prior", "hungarian"))
+    validate_ap_method(ap_method)
+    validate_matching_strategy(matching_strategy)
     validate_dataframes(preds_df, gt_df)
     truth, predictions, scope = normalize_image_ids(gt_df, preds_df, pd.DataFrame({"image_name": image_names}))
     truth = truth[truth["image_name"].isin(scope["image_name"])]

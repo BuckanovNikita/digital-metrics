@@ -14,9 +14,7 @@ import pytest
 
 from digital_metrics import DetectionMetrics, Evaluation, Metrics
 from digital_metrics.backends.ultralytics_metrics import (
-    _conf_at_max_f1,
     _confusion_process_batch,
-    _read_prf1_at_conf,
     compute_ultralytics_confusion_matrix,
 )
 from digital_metrics.engines import BackendEngine
@@ -210,25 +208,6 @@ def test_backend_mode_populates_metrics_when_installed(
 
 
 # ── Backend calibration (read P/R/F1 at the val-calibrated confidence) ──────────
-
-
-def test_read_prf1_at_conf_interpolates() -> None:
-    x = np.linspace(0.0, 1.0, 11)  # 0.0, 0.1, ..., 1.0
-    p_curve = x.copy()  # precision rises with confidence
-    r_curve = 1.0 - x  # recall falls with confidence
-    f1_curve = np.full_like(x, 0.5)
-
-    p, r, f1 = _read_prf1_at_conf(p_curve, r_curve, f1_curve, x, 0.3)
-
-    assert p == pytest.approx(0.3)
-    assert r == pytest.approx(0.7)
-    assert f1 == pytest.approx(0.5)
-
-
-def test_conf_at_max_f1_returns_argmax_confidence() -> None:
-    x = np.linspace(0.0, 1.0, 11)
-    f1 = np.array([0.0, 0.1, 0.2, 0.9, 0.4, 0.3, 0.2, 0.1, 0.0, 0.0, 0.0])  # peak at idx 3
-    assert _conf_at_max_f1(f1, x) == pytest.approx(0.3)  # x[3]
 
 
 def test_backend_calibration_rejects_missing_split(

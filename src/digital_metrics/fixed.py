@@ -1,6 +1,5 @@
 """Fixed native evaluation without calibration, preprocessing or application policy."""
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -15,10 +14,12 @@ from .scoring.ap import PRObservation, _compute_map_with_observations, _ordered_
 from .types import Metrics, PredictMatch
 from .validation import (
     BBOX_COLS,
+    in_unit_interval,
     normalize_image_ids,
+    validate_ap_method,
     validate_dataframes,
     validate_iou,
-    validate_option,
+    validate_matching_strategy,
 )
 
 
@@ -58,12 +59,12 @@ def evaluate_fixed(
     their row IDs are preserved; output statuses join using those row IDs.
     """
     validate_iou(iou_threshold)
-    validate_option("matching_strategy", matching_strategy, ("greedy", "iou_prior", "hungarian"))
-    validate_option("ap_method", ap_method, ("interp", "continuous"))
+    validate_matching_strategy(matching_strategy)
+    validate_ap_method(ap_method)
     if not skip_cohen_kappa:
         raise ValueError("Fixed evaluation currently requires skip_cohen_kappa=True")
     for name, threshold in thresholds.items():
-        if not math.isfinite(threshold) or not 0 <= threshold <= 1:
+        if not in_unit_interval(threshold):
             raise ValueError(f"Threshold for {name!r} must be finite and in [0, 1]")
     validate_dataframes(prepared_predictions, gt_df)
     validate_dataframes(ap_predictions, gt_df)
@@ -119,7 +120,7 @@ def _statuses(
             "gt_index": scored_gt.index.to_numpy(),
             "image_name": scored_gt["image_name"].to_numpy(),
             "instance_label": scored_gt["instance_label"].to_numpy(),
-            "detected": scored_gt.index.isin(list(detected)),
+            "detected": scored_gt.index.isin(detected),
         }
     )
     # Prediction identity is its supplied index; keep caller row order. This
@@ -134,4 +135,5 @@ def _statuses(
             "is_tp": [surviving[index] for index in scored_preds.index],
         }
     )
-    return gt_status.astype({"detected": bool}), pred_status.astype({"is_tp": bool})
+    # An empty comprehension yields an object column; the status contract is bool.
+    return gt_status, pred_status.astype({"is_tp": bool})

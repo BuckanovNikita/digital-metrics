@@ -38,8 +38,20 @@ def validate_option(name: str, value: str, allowed: Sequence[str]) -> None:
         raise ValueError(f"{name} must be one of {tuple(allowed)}, got {value!r}.")
 
 
+def validate_matching_strategy(value: str) -> None:
+    validate_option("matching_strategy", value, ("greedy", "iou_prior", "hungarian"))
+
+
+def validate_ap_method(value: str) -> None:
+    validate_option("ap_method", value, ("interp", "continuous"))
+
+
+def in_unit_interval(value: float) -> bool:
+    return math.isfinite(value) and 0 <= value <= 1
+
+
 def validate_iou(value: float) -> None:
-    if not math.isfinite(value) or not 0 <= value <= 1:
+    if not in_unit_interval(value):
         raise ValueError("iou_threshold must be finite and in [0, 1].")
 
 
@@ -59,6 +71,17 @@ def normalize_image_ids(*frames: pd.DataFrame) -> tuple[pd.DataFrame, ...]:
         copy["image_name"] = copy["image_name"].map(str)
         result.append(copy)
     return tuple(result)
+
+
+def normalize_scoped_image_ids(
+    gt_df: pd.DataFrame, preds_df: pd.DataFrame, image_names: Sequence[object] | None
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str] | None]:
+    """Normalize both frames together with an optional explicit image scope."""
+    if image_names is None:
+        gt_df, preds_df = normalize_image_ids(gt_df, preds_df)
+        return gt_df, preds_df, None
+    gt_df, preds_df, scope = normalize_image_ids(gt_df, preds_df, pd.DataFrame({"image_name": image_names}))
+    return gt_df, preds_df, scope["image_name"].tolist()
 
 
 def validate_split(frame: pd.DataFrame, split: str) -> None:
@@ -167,29 +190,43 @@ def validated_prediction_scores(preds_df: pd.DataFrame, gt_df: pd.DataFrame) -> 
     missing_gt = REQUIRED_COLS_GT - set(gt_df.columns)
     if missing_gt:
         raise ValueError(f"Ground-truth DataFrame is missing columns: {sorted(missing_gt)}")
+    scores = _prediction_column_scores(preds_df)
+    _validate_rows("Ground-truth", gt_df)
+    _validate_rows("Predictions", preds_df)
+    return scores
+
+
+def validated_predictions(preds_df: pd.DataFrame) -> npt.NDArray[np.float32]:
+    """Apply the prediction-side checks of :func:`validated_prediction_scores`."""
+    scores = _prediction_column_scores(preds_df)
+    _validate_rows("Predictions", preds_df)
+    return scores
+
+
+def _prediction_column_scores(preds_df: pd.DataFrame) -> npt.NDArray[np.float32]:
     missing_preds = REQUIRED_COLS_PREDS - set(preds_df.columns)
     if missing_preds:
         raise ValueError(f"Predictions DataFrame is missing columns: {sorted(missing_preds)}")
+    return prediction_confidence(preds_df["confidence"])
 
-    scores = prediction_confidence(preds_df["confidence"])
-    for name, frame in [("Ground-truth", gt_df), ("Predictions", preds_df)]:
-        validate_row_index(frame.index, name)
-        labels = frame["instance_label"]
-        if (labels == "background").any():
-            raise ValueError("'background' is a reserved class label for unmatched detections.")
-        boxes = frame[BBOX_COLS]
-        placeholders = labels.isna() & boxes.isna().all(axis=1)
-        if name == "Predictions" and labels.isna().any():
-            raise ValueError("Predictions instance_label must not be missing.")
-        valid = frame.loc[~placeholders]
-        if valid["instance_label"].isna().any():
-            raise ValueError(f"{name} unlabeled rows must have fully empty boxes.")
-        try:
-            coordinates = valid[BBOX_COLS].to_numpy(dtype=float)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"{name} boxes must have numeric coordinates.") from exc
-        if (coordinates[:, 2:] <= coordinates[:, :2]).any():
-            raise ValueError(f"{name} boxes must have ordered corners and positive area.")
-        if not np.isfinite(coordinates).all():
-            raise ValueError(f"{name} boxes must have complete finite coordinates.")
-    return scores
+
+def _validate_rows(name: str, frame: pd.DataFrame) -> None:
+    validate_row_index(frame.index, name)
+    labels = frame["instance_label"]
+    if (labels == "background").any():
+        raise ValueError("'background' is a reserved class label for unmatched detections.")
+    boxes = frame[BBOX_COLS]
+    placeholders = labels.isna() & boxes.isna().all(axis=1)
+    if name == "Predictions" and labels.isna().any():
+        raise ValueError("Predictions instance_label must not be missing.")
+    valid = frame.loc[~placeholders]
+    if valid["instance_label"].isna().any():
+        raise ValueError(f"{name} unlabeled rows must have fully empty boxes.")
+    try:
+        coordinates = valid[BBOX_COLS].to_numpy(dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} boxes must have numeric coordinates.") from exc
+    if (coordinates[:, 2:] <= coordinates[:, :2]).any():
+        raise ValueError(f"{name} boxes must have ordered corners and positive area.")
+    if not np.isfinite(coordinates).all():
+        raise ValueError(f"{name} boxes must have complete finite coordinates.")
