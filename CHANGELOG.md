@@ -3,6 +3,28 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.8.1 (2026-12-02)
+
+### Bug Fixes
+
+- scope mixed confidence tie ordering to the scored population (`1d99ceb`)
+
+- preserve exact scores and normalized AP tie order (`d68f6d8`)
+
+- preserve sparse confidence ordering in AP (`6df937d`)
+
+- preserve source score decisions across splits and classes (`fb114b1`)
+
+- retain declared category order for confidence decisions (`d526dd6`)
+
+- preserve Arrow confidence ordering through evaluation (`6870b30`)
+
+- preserve public AP ties and expose source score representation (`002d910`)
+
+- preserve mixed NumPy integer AP tie order (`d17eb86`)
+
+- preserve confidence precision for preprocessing and AP ranking (`79da893`)
+
 ## v0.8.0 (2026-12-01)
 
 ### Continuous Integration
