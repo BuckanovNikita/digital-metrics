@@ -108,21 +108,27 @@ def validate_row_index(index: pd.Index, name: str) -> None:
         raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
 
 
+def is_real_score_scalar(value: object) -> bool:
+    """Check the observed scalar before a NumPy cast can drop a mask or type."""
+    if isinstance(value, np.ndarray):
+        if value.ndim != 0 or np.ma.is_masked(value):
+            return False
+        value = value[()]
+        if isinstance(value, np.ndarray):
+            return False
+    scalar = np.asarray(value)
+    return scalar.ndim == 0 and scalar.dtype.kind not in "cmM"
+
+
 def prediction_confidence(scores: pd.Series) -> npt.NDArray[np.float32]:
-    """Convert to real float32 probabilities, preserving each row position."""
+    """Convert observed rows to float32 probabilities in their original order."""
     message = (
         "Predictions confidence must be numeric and finite in [0, 1] after float32 conversion."
     )
     values = scores.to_numpy()
-    # Cast observed rows only. A categorical dictionary can also contain unused labels.
-    if (
-        scores.dtype.kind in "cmM"
-        or values.dtype.kind in "cmM"
-        or (
-            values.dtype.kind == "O"
-            and any(np.asarray(value).dtype.kind in "cmM" for value in values)
-        )
-    ):
+    if scores.dtype.kind in "cmM" or values.dtype.kind in "cmM":
+        raise ValueError(message)
+    if values.dtype.kind == "O" and not all(is_real_score_scalar(value) for value in values):
         raise ValueError(message)
     try:
         with np.errstate(over="ignore", under="ignore"):

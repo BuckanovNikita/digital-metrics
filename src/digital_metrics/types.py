@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, field_validator
 from pydantic.fields import Field
 
 from .ci import calculate_confidence_interval
+from .validation import is_real_score_scalar
 
 
 class PredictMatch(BaseModel):
@@ -25,12 +26,11 @@ class PredictMatch(BaseModel):
     @field_validator("confidence", mode="before")
     @classmethod
     def _float32_confidence(cls, value: object) -> float:
-        scalar = np.asarray(value)
-        if scalar.ndim or scalar.dtype.kind in "cmM":
+        if not is_real_score_scalar(value):
             raise ValueError("Prediction confidence must be a real scalar.")
         try:
             with np.errstate(over="ignore", under="ignore"):
-                score = float(scalar.astype(np.float32))
+                score = float(np.asarray(value).astype(np.float32))
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Prediction confidence must convert to float32.") from exc
         if not 0 <= score <= 1:

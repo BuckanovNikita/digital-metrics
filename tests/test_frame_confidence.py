@@ -183,3 +183,23 @@ def test_assigning_match_confidence_preserves_float32_at_cutoff_and_calibration(
     with pytest.raises(ValueError, match="confidence"):
         match.confidence = np.inf
     assert match.confidence == rounded
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        np.ma.array(0.8, mask=True),
+        np.array(np.complex64(0.75 + 0.5j), dtype=object),
+        np.array(np.datetime64(1, "ns"), dtype=object),
+    ],
+)
+def test_boxed_invalid_score_is_rejected_by_match_and_frame(invalid):
+    match = dm.PredictMatch(
+        pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=0.5
+    )
+    with pytest.raises(ValueError, match="confidence"):
+        match.confidence = invalid
+    assert match.confidence == 0.5
+    truth, preds = populations(pd.Series([invalid, 0.75], dtype=object))
+    with pytest.raises(ValueError, match="confidence"):
+        dm.prepare_evaluation(truth, preds, images=["sample"])
