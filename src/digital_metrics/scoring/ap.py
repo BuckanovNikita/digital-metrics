@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -54,8 +56,20 @@ _ImageMatch = tuple[npt.NDArray[np.intp], npt.NDArray[np.float64] | None]
 
 def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
     scores = predictions["confidence"]
-    if predictions.attrs.get(AP_CONFIDENCE_ORDER) == "normalized":
-        # Refine the original float64 order stably using the exact scores.
+    order_policy = predictions.attrs.get(AP_CONFIDENCE_ORDER)
+    if order_policy == "normalized_object":
+        keys = numeric_confidence(scores)
+        if all(isinstance(v, (int, float)) for v in scores):
+            # Built-in numbers and parsed text use the released float64 sort.
+            return predictions.assign(confidence=keys.astype(float)).sort_values(
+                "confidence", ascending=False
+            )
+        predictions = predictions.assign(confidence=keys)
+        if not any(isinstance(v, (Decimal, Fraction)) for v in keys):
+            return predictions.sort_values("confidence", ascending=False)
+        scores = keys
+    if order_policy in ("normalized", "normalized_object"):
+        # Refine the original float64 order stably using only this population.
         order = scores.astype(float).sort_values(ascending=False).index
         ordered = predictions.loc[order]
         return ordered.assign(confidence=ordered["confidence"].astype(object)).sort_values(

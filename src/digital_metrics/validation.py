@@ -121,7 +121,7 @@ def _object_confidence(
     return float(value)
 
 
-# Retained only when float64 AP normalization would collapse distinct exact scores.
+# Ranking policy on prepared AP frames that retain typed confidence values.
 AP_CONFIDENCE_ORDER = "digital_metrics.ap_confidence_order"
 
 

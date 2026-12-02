@@ -132,22 +132,37 @@ def _source_ap_scores(
 def _normalize_ap_confidence(ap_preds: pd.DataFrame, source: pd.Series) -> None:
     """Apply the historical float64 AP order while retaining distinct exact scores."""
     keys = ap_preds["confidence"]
-    if (
-        isinstance(source.dtype, (pd.CategoricalDtype, pd.SparseDtype))
-        or arrow_decimal_confidence(source)
-        or (keys.dtype == object and any(isinstance(v, (Decimal, Fraction)) for v in keys))
-        or (isinstance(keys.dtype, np.dtype) and keys.dtype.kind == "f" and keys.dtype.itemsize > 8)
-    ):
-        rounded = keys.astype(float)
-        # pandas uniqueness can narrow extended floats. Compare the original
-        # numeric scalars, including sparse fill values, at their own precision.
-        if rounded.nunique() != len(set(keys)):
-            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
-        else:
-            ap_preds["confidence"] = rounded
+    if source.dtype == object and keys.dtype == object:
+        scoped = source.loc[keys.index]
+        float_order_types = (int, float, str, bytes, Decimal, Fraction, np.longdouble)
+        if not all(isinstance(v, float_order_types) for v in scoped):
+            # Parse text now, but retain typed numeric scalars until AP selects
+            # the class and image population that will actually be ranked.
+            ap_preds["confidence"] = pd.Series(
+                [float(v) if isinstance(v, (str, bytes)) else v for v in scoped],
+                index=keys.index,
+                dtype=object,
+            )
+            ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized_object"
+            return
     elif isinstance(keys.dtype, pd.ArrowDtype) and keys.dtype.kind == "f":
         # Normalize AP after preprocessing so narrow filters keep source precision.
         ap_preds["confidence"] = keys.astype(float)
+        return
+    elif not (
+        isinstance(source.dtype, (pd.CategoricalDtype, pd.SparseDtype))
+        or arrow_decimal_confidence(source)
+        or (isinstance(keys.dtype, np.dtype) and keys.dtype.kind == "f" and keys.dtype.itemsize > 8)
+    ):
+        return
+
+    rounded = keys.astype(float)
+    # pandas uniqueness can narrow extended floats. Compare the original
+    # numeric scalars, including sparse fill values, at their own precision.
+    if rounded.nunique() != len(set(keys)):
+        ap_preds.attrs[AP_CONFIDENCE_ORDER] = "normalized"
+    else:
+        ap_preds["confidence"] = rounded
 
 
 def prepare_evaluation(

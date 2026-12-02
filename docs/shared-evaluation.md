@@ -175,7 +175,11 @@ the AP column retains its exact scores and the frame records
 `attrs["digital_metrics.ap_confidence_order"] = "normalized"`. Preserve this
 attribute when reconstructing the AP frame. AP sorts by the released float64
 ordering within each class, then ranks distinct scores by their exact values.
-Equal scores retain their historical relative order.
+Equal scores retain their historical relative order. For dense object columns
+whose scalar types can require object tie ordering, preparation records `"normalized_object"` in the
+same attribute and parses numeric text and bytes. AP chooses the numeric tie
+order after selecting the class and images to score. Preserve the attribute and
+the typed confidence column together when reconstructing these frames.
 Direct `compute_map` and `build_pr_observations` retain the original pandas
 text order inside a numeric tie. For text values that differ numerically, the
 larger value ranks first. Direct AP ranks byte strings by their raw spellings,

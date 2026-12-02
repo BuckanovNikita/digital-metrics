@@ -651,6 +651,7 @@ def test_default_preparation_retains_float64_ap_order_for_exact_ties(exact):
     preds["confidence"] = [exact(v) for v in ("0.5", "0.5", "0.75", "0.75")]
     prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
     (curve,) = score(prepared, 0).pr_curves
+    assert prepared.ap_predictions.confidence.dtype == np.dtype("float64")
     rounded = preds.assign(confidence=preds.confidence.astype(float))
     (released_order,) = dm.build_pr_observations(
         truth,
@@ -661,3 +662,43 @@ def test_default_preparation_retains_float64_ap_order_for_exact_ties(exact):
         ap_method="continuous",
     )
     assert curve == released_order
+
+
+@pytest.mark.parametrize(
+    ("peer_image", "peer_class"), [("val", "target"), ("val", "other"), ("sample", "other")]
+)
+@pytest.mark.parametrize(
+    ("test_value", "validation_value", "order_dtype"),
+    [
+        (np.int64(1), Decimal("0.25"), object),
+        (np.int64(1), Fraction(1, 4), object),
+        (Decimal(1), np.int64(0), float),
+        (1.0, Decimal("0.25"), float),
+        (1.0, np.int64(0), float),
+    ],
+)
+def test_normalized_ap_chooses_tie_order_in_scored_population(
+    peer_image, peer_class, test_value, validation_value, order_dtype
+):
+    truth, preds = _tied_text_population(object)
+    values = ["0.5", 0.75, test_value, 1.0, 0.5] * 8
+    preds["confidence"] = pd.Series(values, dtype=object)
+    peer = preds.iloc[[0]].assign(
+        image_name=peer_image, instance_label=peer_class, source_row_id="peer"
+    )
+    peer["confidence"] = pd.Series([validation_value], index=peer.index, dtype=object)
+    full_truth = pd.concat(
+        [truth, truth.assign(image_name=peer_image, instance_label=peer_class)], ignore_index=True
+    )
+    full_preds = pd.concat([preds, peer], ignore_index=True)
+    reference = preds.assign(confidence=pd.Series(list(map(float, values)), dtype=order_dtype))
+    options = dict(classes=["target"], image_names=["sample"], ap_method="continuous")
+    (expected,) = dm.build_pr_observations(truth, reference, **options)
+    for inputs, images in (
+        (preds, ["sample"]),
+        (full_preds, ["sample"]),
+        (full_preds, ["sample", "val"]),
+    ):
+        prepared = dm.prepare_evaluation(full_truth, inputs, images=images)
+        (curve,) = dm.build_pr_observations(truth, prepared.ap_predictions, **options)
+        assert curve == expected
