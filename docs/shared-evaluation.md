@@ -155,6 +155,8 @@ valid geometry before confidence filtering and NMS. `predictions` applies
 native preprocessor. Numeric strings such as `8e-1` and `0.9_5` are parsed as
 Python floats. Decimal, Fraction and extended-precision floating scores retain
 their precision for preprocessing thresholds, NMS priority and AP ranking.
+These decisions also distinguish object-column SymPy Rational and Float scores
+and mpmath mpf scores that round to the same binary64 value.
 Preprocessing compares floating columns (including nullable floats) in their
 supplied dtype. At a Python threshold of 0.7, NumPy float32 and pandas
 nullable Float32 admit their stored nominal value. Arrow float32 uses its

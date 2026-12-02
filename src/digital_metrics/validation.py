@@ -9,6 +9,8 @@ import math
 from collections.abc import Sequence
 from decimal import Decimal
 from fractions import Fraction
+from functools import total_ordering
+from numbers import Rational, Real
 from typing import SupportsFloat, SupportsIndex
 
 import numpy as np
@@ -110,14 +112,85 @@ def validate_row_index(index: pd.Index, name: str) -> None:
         raise ValueError(f"{name} row labels must be unique, nonmissing and distinct from -1.")
 
 
+@total_ordering
+class _TinyBinaryConfidence:
+    """Compare a nonzero binary real below float64 range without expanding its exponent."""
+
+    def __init__(self, value: Real, signed_mantissa: int, exponent: int) -> None:
+        self.value = value
+        self.mantissa = signed_mantissa
+        self.exponent = exponent
+
+    def __float__(self) -> float:
+        return float(self.value)
+
+    def _compare(self, other: object) -> int | None:
+        shift = self.exponent
+        left = self.mantissa
+        if isinstance(other, _TinyBinaryConfidence):
+            right = other.mantissa
+            shift -= other.exponent
+        elif isinstance(other, (int, float, Real, Decimal)):
+            rounded = float(other)
+            if rounded:
+                return -1 if rounded > 0 else 1
+            if not other:
+                return 1 if left > 0 else -1
+            if not isinstance(other, (Fraction, Decimal)):
+                return None
+            right, denominator = other.as_integer_ratio()
+            left *= denominator
+        else:
+            return None
+        if (left < 0) != (right < 0):
+            return -1 if left < 0 else 1
+        bits = abs(left).bit_length() + shift - abs(right).bit_length()
+        if bits:
+            return 1 if (bits > 0) == (left > 0) else -1
+        # Equal leading bits bound the shift by the operands' existing sizes.
+        left <<= max(shift, 0)
+        right <<= max(-shift, 0)
+        return (left > right) - (left < right)
+
+    def __lt__(self, other: object) -> bool:
+        comparison = self._compare(other)
+        return NotImplemented if comparison is None else comparison < 0
+
+    def __eq__(self, other: object) -> bool:
+        comparison = self._compare(other)
+        return NotImplemented if comparison is None else comparison == 0
+
+
 def _object_confidence(
     value: str | bytes | SupportsFloat | SupportsIndex,
-) -> Decimal | Fraction | float:
-    if isinstance(value, (Decimal, Fraction)):
+) -> Decimal | Fraction | float | Real | _TinyBinaryConfidence:
+    if isinstance(value, (Decimal, Fraction, _TinyBinaryConfidence)):
         return value
     if isinstance(value, np.longdouble) and np.isfinite(value):
         # Extended NumPy floats do not compare directly with Decimal/Fraction.
         return Fraction(*value.as_integer_ratio())
+    if isinstance(value, (str, bytes, int, float, np.generic)):
+        return float(value)
+    if isinstance(value, Rational):
+        return Fraction(int(value.numerator), int(value.denominator))
+    if isinstance(value, Real):
+        # SymPy Float and mpmath mpf share the libmp binary representation.
+        # Fraction keys also compare exactly with Decimal and native floats.
+        binary = getattr(value, "_mpf_", None)
+        if binary is not None:
+            sign, mantissa, exponent, _ = binary
+            rounded = float(value)
+            if not mantissa or not math.isfinite(rounded):
+                return rounded
+            signed = -int(mantissa) if sign else int(mantissa)
+            if rounded == 0:
+                # The exponent can be arbitrarily negative. Keep its compact
+                # native representation instead of allocating a huge denominator.
+                return _TinyBinaryConfidence(value, signed, exponent)
+            if exponent >= 0:
+                return Fraction(signed << exponent)
+            return Fraction(signed, 1 << -exponent)
+        return value
     return float(value)
 
 

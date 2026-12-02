@@ -65,7 +65,7 @@ def _sort_ap_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
                 "confidence", ascending=False
             )
         predictions = predictions.assign(confidence=keys)
-        if not any(isinstance(v, (Decimal, Fraction)) for v in keys):
+        if not any(isinstance(v, (Decimal, Fraction, np.longdouble)) for v in scores):
             return predictions.sort_values("confidence", ascending=False)
         scores = keys
     if order_policy in ("normalized", "normalized_object"):
