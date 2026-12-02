@@ -6,6 +6,7 @@ repos:
   - repo: local
     hooks:
       - id: changelog
+        stages: [manual]
         name: Generate changelog from committed history
         entry: uv run --locked --no-sync python scripts/local_release.py --changelog
         language: system
@@ -21,8 +22,8 @@ repos:
         pass_filenames: false
 
       - id: mypy
-        name: uv run mypy src/ scripts/local_release.py
-        entry: uv run --locked --no-sync mypy src/ scripts/local_release.py
+        name: uv run mypy src/ scripts/local_release.py scripts/publish_release.py
+        entry: uv run --locked --no-sync mypy src/ scripts/local_release.py scripts/publish_release.py
         language: system
         types_or: [python, pyi, toml]
         pass_filenames: false

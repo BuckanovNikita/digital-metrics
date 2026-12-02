@@ -99,7 +99,7 @@ uv run pytest --cov=src/digital_metrics tests/
 
 ## Релизы
 
-После попадания изменений в `main` GitHub Actions анализирует Conventional Commits.
+После слияния пул-реквеста в `main` GitHub Actions анализирует Conventional Commits.
 Если требуется релиз, обновляются версия пакета, запись проекта в `uv.lock`
 и журнал изменений. Релизный коммит и аннотированный тег `vX.Y.Z` отправляются вместе.
 

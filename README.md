@@ -99,7 +99,7 @@ uv run pytest --cov=src/digital_metrics tests/
 
 ## Releases
 
-After changes reach `main`, GitHub Actions reads the Conventional Commits and
+After a pull request merges into `main`, GitHub Actions reads the Conventional Commits and
 updates the package version, the root entry in `uv.lock` and the changelog when
 a bump is due. It pushes the release commit and its annotated `vX.Y.Z` tag together.
 

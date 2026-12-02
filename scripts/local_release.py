@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import logging
 import os
 import re
 import shlex
@@ -14,8 +15,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+logger = logging.getLogger(__name__)
 
 RELEASE_VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
 RELEASE_FILES = ("pyproject.toml", "uv.lock", "CHANGELOG.md")
@@ -312,7 +314,7 @@ def prepare_commit(root: Path, attempt: Attempt) -> Attempt:
     return attempt
 
 
-def release(root: Path) -> None:
+def release(root: Path) -> Attempt | None:
     if git(root, "rev-parse", "--is-shallow-repository") == "true":
         raise ReleaseError("Shallow history cannot be released locally; obtain full history first.")
     with release_lock(root):
@@ -323,8 +325,8 @@ def release(root: Path) -> None:
             if git(root, "rev-parse", "HEAD") != attempt.source:
                 finish_tag(root, attempt, retrying=True)
                 record.unlink()
-                logger.info("Recovered local release {}", attempt.tag)
-                return
+                logger.info("Recovered local release %s", attempt.tag)
+                return attempt
             # A failed attempt with restored source files can be restarted, but never
             # reuse its version blindly after history or release tags have changed.
             if next_attempt(root) != attempt.model_copy(update={"changelog_sha256": None}):
@@ -333,17 +335,19 @@ def release(root: Path) -> None:
             candidate = next_attempt(root)
             if candidate is None:
                 logger.info("No unreleased semantic changes.")
-                return
+                return None
             attempt = candidate
             with record.open("x") as stream:
                 stream.write(attempt.model_dump_json() + "\n")
         attempt = prepare_commit(root, attempt)
         finish_tag(root, attempt, retrying=False)
         record.unlink()
-        logger.info("Created local release {}.", attempt.tag)
+        logger.info("Created local release %s.", attempt.tag)
+        return attempt
 
 
 def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--install-hooks", action="store_true", help="install both local Git hooks")
@@ -358,25 +362,23 @@ def main() -> int:
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
         if args.changelog:
             if refresh_changelog(root):
-                logger.info(
-                    "Changelog updated. Review and stage CHANGELOG.md, then retry the commit."
-                )
+                logger.info("Changelog preview updated. Review the changes in CHANGELOG.md.")
                 return 1
         elif args.install_hooks:
             install_hooks(root)
         else:
             reason = skip_reason(root, post_commit=args.post_commit)
             if reason:
-                logger.info("Release skipped: {}.", reason)
+                logger.info("Release skipped: %s.", reason)
             else:
                 release(root)
     except (ReleaseError, OSError, ValueError, KeyError, ValidationError) as exc:
         logger.error(
-            "{}. The original commit is retained. Retry after resolving this: {}", exc, RETRY
+            "%s. The original commit is retained. Retry after resolving this: %s", exc, RETRY
         )
         return 1
     except KeyboardInterrupt:
-        logger.error("Release interrupted. The original commit is retained. Retry: {}", RETRY)
+        logger.error("Release interrupted. The original commit is retained. Retry: %s", RETRY)
         return 1
     return 0
 
