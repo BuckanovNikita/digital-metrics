@@ -62,7 +62,7 @@ version and category, and excludes generated release commits. The curated notes
 through 0.5.3 come from [changelog history](changelog-history.md).
 
 For a preview in a disposable clone, use the local `--changelog` command above
-or run `uv run pre-commit run changelog --hook-stage manual --all-files`.
+or run `uv run --locked --no-sync prek run changelog --hook-stage manual --all-files`.
 The command returns 1 when it updates the file or encounters an error, and 0
 when unchanged. Refresh works on named feature branches and
 skips detached HEAD. During an unfinished release it preserves the prepared

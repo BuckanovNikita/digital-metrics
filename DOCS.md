@@ -14,8 +14,11 @@ into `preds_df`, keeping `_raw_preds_df` untouched), then dispatches to a scorin
   `_raw_preds_df`, raw result in `detection_metrics`, adapted onto native `Metrics`.
 
 Reporting (`get_dashboards`, `plot_confidence_intervals`, `render_evaluation`) and the optional
-`ClearMLTracker` consume a finished `Evaluation`. `evaluate_fixed` scores supplied populations
-without IO; `comparison.py` provides paired statistics (contracts: [docs/shared-evaluation.md](docs/shared-evaluation.md)).
+`ClearMLTracker` consume a finished `Evaluation`. The frame-level API works without an `Evaluation`:
+`prepare_evaluation` scopes and preprocesses source frames, `calibrate_frames` fits thresholds,
+`evaluate_fixed` scores supplied populations without IO, `project_evidence` maps matches back to
+source rows, and `compare_paired` / `compare_outcomes` compare two scored populations. Contracts
+for that API: [docs/shared-evaluation.md](docs/shared-evaluation.md).
 
 ## Module map
 
@@ -28,7 +31,12 @@ src/digital_metrics/
   config.py        ScoringConfig / PreprocessConfig / InferenceConfig
   evaluation.py    Evaluation orchestrator  calibration.py ConfidenceCalibrator
   fixed.py         evaluate_fixed, FixedEvaluationResult
+  preparation.py   prepare_evaluation, calibrate_frames, assign_source_ids, PreparedEvaluation
+  evidence.py      project_evidence, DetectionEvidence, Relationship (source-row match evidence)
   comparison.py    compare_paired, mcnemar_recall, bootstrap_*_delta, adjust_benjamini_hochberg
+  protocol.py      compare_outcomes, ScoredOutcome, ClassCounts, ComparisonTables
+  summaries.py     summarize_matches, pr_trace, normalize_confusion, mean_available_ap,
+                   summarize_comparison
   engines/         base.py (ScoringEngine, ScoringInputs, EvaluationResult), native.py, backend.py
   matching/        iou.py, assignment.py (greedy/iou_prior/hungarian kernels), matching.py (match_boxes)
   scoring/         ap.py, confidence.py (best-threshold search), kappa.py (pixel masks), confusion.py
@@ -45,7 +53,7 @@ Scripts: `eval.py` (end-to-end on fixtures), `eval_identity.py` (preds == GT -> 
 `compare_ultralytics_prf1.py`, `profile_backends.py` (`--calibrated`, `--gt/--preds/--only`),
 `plot_prf1_vs_map.py` (gitignored PNGs), `create_review_examples.py` (synthetic fixtures and
 `docs/prf1_operating_points.svg`), `quickstart_from_weights.py` (needs the ultralytics extra),
-`local_release.py`.
+`local_release.py` and `publish_release.py` (release helpers run by the release workflow).
 
 ## Domain terms
 
@@ -89,7 +97,8 @@ Shared: `image_name` (str), `instance_label` (str), `bbox_x_tl`, `bbox_y_tl`, `b
   order, preprocessing and version.
 - **TorchMetrics backend**: `MeanAveragePrecision` (pycocotools) `map_50/map_75/map`; P/R/F1 from
   the IoU-0.50 101-point curve at the per-class max-F1 recall. No CM (`cm is None`). Float32 boxes
-  and stable float32 score order; retention compares original confidences.
+  and stable float32 score order; retention compares float32 scores at the configured threshold
+  precision.
 - **Backend calibration** (`calibration_split`): thresholds chosen on the calibration split, then
   eval-split P/R/F1 re-matched on retained detections; AP stays over all predictions. IoUs are
   cached; only groups changed by an observed-score event update. Global and COCO per-class searches
@@ -98,6 +107,10 @@ Shared: `image_name` (str), `instance_label` (str), `bbox_x_tl`, `bbox_y_tl`, `b
   higher thresholds; class order follows the vocabulary). Without `calibration_split` a backend picks
   its own operating point on the eval split; `find_best_confs` does not apply; only classes with GT
   are scored.
+- **Confidence**: validation converts prediction confidence to NumPy float32 before preprocessing,
+  matching, calibration and AP, on every path. Missing values, conversion failures, complex values
+  and results outside the finite interval [0, 1] raise `ValueError`. Thresholds keep their own
+  precision, so the score `0.7` (float32 `0.699999988079071`) falls below a Python threshold of `0.7`.
 - **Transliteration**: GT labels transliterated forward with `common`/`gost`/`icao` (+ `ё`->`е`),
   normalised (lower-case, alphanumerics only) and indexed; a prediction label matches by exact key,
   then `difflib` at `translit_match_cutoff` (0.8). Ambiguous keys stay unresolved; misses are warned.
@@ -157,15 +170,24 @@ All must exist after any refactor; keyword-only after `iou_threshold` (`Evaluati
   `adjust_benjamini_hochberg`, `BHResult`, `PairedClassResult`, `PairedComparisonResult`,
   `TestResult`, `render_evaluation`, `RenderedEvaluation`, `RenderedPlot`, `PRObservation`,
   `build_pr_observations`.
+- 0.8.0-0.10.0 exports: `prepare_evaluation`, `calibrate_frames`, `assign_source_ids`,
+  `PreparedEvaluation`, `project_evidence`, `DetectionEvidence`, `Relationship`, `compare_outcomes`,
+  `ScoredOutcome`, `ClassCounts`, `ComparisonTables`, `summarize_matches`, `MatchSummary`,
+  `DetectionRates`, `pr_trace`, `PRTrace`, `normalize_confusion`, `ConfusionValues`,
+  `mean_available_ap`, `summarize_comparison`, `ComparisonSummary`; `compare_paired(...,
+  observe_class)` and `render_evaluation(..., display_labels)`. Signatures and semantics:
+  [docs/shared-evaluation.md](docs/shared-evaluation.md).
 
 ## Operations
 
 - **Local evaluation**: `uv run python scripts/eval.py` loads `fixtures/ground_truths_all.csv` and
   `fixtures/predicts_all.csv`, preprocesses (conf 0.1, containment 0.9, NMS IoU 0.6), calibrates on
   `val`, evaluates `test` at IoU 0.3 with `greedy`/`continuous`, and rewrites `fixtures/eval_*`.
-- **Release recovery**: attempt state is `digital-metrics-release.json` under the Git directory; a
-  shared `digital-metrics-release.lock` directory serialises worktrees. Inspect `owner.json` and
-  confirm the process stopped before removing a stale lock. Details: [docs/local-release.md](docs/local-release.md).
+- **Release**: `.github/workflows/release.yml` runs `scripts/publish_release.py` after a PR merges
+  into `main`; a failed run is re-run from Actions. For a local rehearsal in a disposable clone,
+  attempt state is `digital-metrics-release.json` under the Git directory and a shared
+  `digital-metrics-release.lock` directory serialises worktrees; inspect `owner.json` and confirm the
+  process stopped before removing a stale lock. Details: [docs/local-release.md](docs/local-release.md).
 - **Live ClearML**: deploy this project's own ClearML into its own namespace (prefix such as
   `digital-metrics-it-<id>`, never a protected name), with a `ResourceQuota`, `LimitRange`, default
   storage class and teardown; reach it by `kubectl port-forward`. Namespaces are deleted 48 hours
@@ -178,7 +200,7 @@ All must exist after any refactor; keyword-only after `iou_threshold` (`Evaluati
 
 ## History
 
-The full pre-compression documents are in git at commit 2a3bd54; read one with
-`git show 2a3bd54:<path>`. Removed paths: `INFRA_MIGRATION.md`, `docs/agents/issue-tracker.md`,
+The full pre-compression documents are in git at commit df6b1e1; read one with
+`git show df6b1e1:<path>`. Removed paths: `INFRA_MIGRATION.md`, `docs/agents/issue-tracker.md`,
 `docs/agents/triage-labels.md`, `docs/development/api-contract.md`,
 `docs/development/architecture.md`, `docs/development/metric-internals.md`; `AGENTS.md` was rewritten.
