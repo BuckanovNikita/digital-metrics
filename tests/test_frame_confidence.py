@@ -191,6 +191,8 @@ def test_assigning_match_confidence_preserves_float32_at_cutoff_and_calibration(
         np.ma.array(0.8, mask=True),
         np.array(np.complex64(0.75 + 0.5j), dtype=object),
         np.array(np.datetime64(1, "ns"), dtype=object),
+        np.array((0.75 + 0.5j,), dtype=[("score", "c8")])[()],
+        np.array((1,), dtype=[("score", "M8[ns]")]),
     ],
 )
 def test_boxed_invalid_score_is_rejected_by_match_and_frame(invalid):
