@@ -12,8 +12,6 @@ frame and slice those arrays per image with plain fancy-indexing — no pandas i
 the loop.
 """
 
-from __future__ import annotations
-
 import numpy as np
 import numpy.typing as npt
 import pandas as pd

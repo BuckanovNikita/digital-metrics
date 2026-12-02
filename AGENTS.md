@@ -21,7 +21,9 @@ Read [DOCS.md](DOCS.md) for architecture, metric internals, the public API contr
 
 ## Environment
 
-- Python >= 3.11 (`requires-python`); `uv` with the committed `uv.lock`. Never use `pip` directly;
+- Python >= 3.12 (`requires-python`). `.python-version` makes `uv sync` build the environment on
+  3.12, the minimum; an existing `.venv` on another version is reused by `--no-sync` commands with
+  only a warning, so run `uv sync --locked --dev` first. `uv` with the committed `uv.lock`. Never use `pip` directly;
   `pip install digital-metrics[...]` appears only in user-facing install hints.
 - Fresh worktree: `uv sync --locked --dev`.
 - Optional extras: `uv sync --extra ultralytics` / `--extra torchmetrics` (both pull in torch),
@@ -84,14 +86,16 @@ uv build                                                        # wheel/sdist (r
 
 ## Code standards
 
-- Keep syntax and annotations valid for Python 3.11; do not add `from __future__ import annotations`.
+- Keep syntax and annotations valid for Python 3.12, the minimum the gate runs on; do not add
+  `from __future__ import annotations`. Public `Literal` aliases stay plain assignments so
+  `typing.get_args` keeps working on them; private aliases use the `type` statement.
 - Fully annotate public functions; mypy runs `strict`. Scope `ignore_missing_imports` overrides to
   the affected modules; prefer stubs (`pandas-stubs`) to `Any`.
 - Library code under `src/` logs with `loguru`, never `print()`; scripts keep their printed summaries.
 - Use Pydantic for validated models and pytest for tests. Catch specific exceptions at a boundary
   that handles them; preserve the cause when translating.
 - Preserve public imports, CLI output and exit codes, config precedence and serialized formats.
-- Ruff: line length 120, target py311, rules `E F I UP B FBT`; do not widen the rule set or reformat
+- Ruff: line length 120, target py312, rules `E F I UP B FBT`; do not widen the rule set or reformat
   unrelated code. Import sorting is a lint fix, not a formatter job.
 - Simple over clever; small focused functions; no dead code, commented-out blocks or TODO stubs;
   English in code, comments and logs. Optimise only where profiling shows a bottleneck.

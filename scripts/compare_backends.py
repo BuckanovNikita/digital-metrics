@@ -24,8 +24,6 @@ Run (with both extras):
         python scripts/compare_backends.py
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from pathlib import Path
 

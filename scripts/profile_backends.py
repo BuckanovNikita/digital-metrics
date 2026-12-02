@@ -21,8 +21,6 @@ Run (with both extras):
     uv run python scripts/profile_backends.py --runs 5 --top 20
 """
 
-from __future__ import annotations
-
 import argparse
 import cProfile
 import io

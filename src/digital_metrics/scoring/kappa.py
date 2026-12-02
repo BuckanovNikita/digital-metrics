@@ -4,7 +4,7 @@ import numpy as np
 import numpy.typing as npt
 from sklearn.metrics import cohen_kappa_score
 
-BoxArray = npt.NDArray[np.floating] | Sequence[Sequence[float]]
+type BoxArray = npt.NDArray[np.floating] | Sequence[Sequence[float]]
 
 
 def _box_mask(boxes: BoxArray, width: int, height: int) -> npt.NDArray[np.uint8]:

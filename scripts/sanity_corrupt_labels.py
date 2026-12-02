@@ -25,8 +25,6 @@ Expected sanity outcome (per-class F1 optimisation, find_best_confs=True):
     iou_threshold — 0.99, 0.95 and 0.5 must agree.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import numpy as np

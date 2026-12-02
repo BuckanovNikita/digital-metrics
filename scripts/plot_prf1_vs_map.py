@@ -14,8 +14,6 @@ Run (both extras needed for the external bars; the P-R curve needs only core):
         python scripts/plot_prf1_vs_map.py
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt

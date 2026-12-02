@@ -8,8 +8,6 @@ calibrates confidence thresholds on the val split, evaluates on the test
 split, then writes results to fixtures/.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 

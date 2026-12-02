@@ -8,8 +8,6 @@ actual scoring to one engine — :class:`~metrics.engines.native.NativeEngine`
 library) — and copies the result onto its public attributes.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from typing import Protocol
 

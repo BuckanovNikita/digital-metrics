@@ -18,7 +18,7 @@ from scipy.optimize import linear_sum_assignment
 from ..validation import validate_iou
 
 # Matched (pred_index, gt_index) positional pairs.
-MatchedPairs = list[tuple[int, int]]
+type MatchedPairs = list[tuple[int, int]]
 
 
 def assign_greedy(
