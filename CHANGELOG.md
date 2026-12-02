@@ -3,6 +3,23 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.10.0 (2026-12-02)
+
+### Bug Fixes
+
+- **scoring**: validate confidence dtype before checking for missing values (`855954a`)
+
+- **scoring**: reject record-valued confidences (`9ac917d`)
+
+- **scoring**: validate boxed and masked confidence before casting (`705e8e5`)
+
+- **scoring**: validate observed float32 scores and match updates (`72f4e79`)
+
+
+### Features
+
+- score prediction confidence as float32 (`6f9ef2c`)
+
 ## v0.9.1 (2026-12-02)
 
 ### Bug Fixes
