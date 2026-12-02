@@ -114,17 +114,19 @@ def prediction_confidence(scores: pd.Series) -> npt.NDArray[np.float32]:
         "Predictions confidence must be numeric and finite in [0, 1] after float32 conversion."
     )
     values = scores.to_numpy()
-    if values.dtype.kind in "cmM" or (
-        values.dtype.kind == "O"
-        and any(
-            isinstance(v, (complex, np.complexfloating, np.datetime64, np.timedelta64))
-            for v in values
+    # Cast observed rows only. A categorical dictionary can also contain unused labels.
+    if (
+        scores.dtype.kind in "cmM"
+        or values.dtype.kind in "cmM"
+        or (
+            values.dtype.kind == "O"
+            and any(np.asarray(value).dtype.kind in "cmM" for value in values)
         )
     ):
         raise ValueError(message)
     try:
         with np.errstate(over="ignore", under="ignore"):
-            result = scores.astype(np.float32).to_numpy(dtype=np.float32)
+            result = values.astype(np.float32, copy=False)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(message) from exc
     if not np.isfinite(result).all() or ((result < 0) | (result > 1)).any():

@@ -10,7 +10,7 @@ from .ci import calculate_confidence_interval
 class PredictMatch(BaseModel):
     """A single pred→GT matching record produced by box matching."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    model_config = ConfigDict(arbitrary_types_allowed=True, validate_assignment=True)
 
     pred_label: str
     gt_label: str

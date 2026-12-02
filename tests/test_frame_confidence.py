@@ -142,3 +142,44 @@ def test_direct_and_prepared_ap_rank_numeric_float32_within_class():
         assert curve.confidence == ranked.confidence.tolist()
         assert curve.tp == expected_tp
         assert curve.fp == [i - tp for i, tp in enumerate(expected_tp, start=1)]
+
+
+def test_unused_category_does_not_change_scoring():
+    truth, preds = populations(pd.Categorical([".5", ".7"], categories=[".7", "unknown", ".5"]))
+    prepared = dm.prepare_evaluation(truth, preds, images=["sample"])
+    assert prepared.predictions.confidence.tolist() == np.array([0.5, 0.7], np.float32).tolist()
+    assert score(prepared, 0.6).metrics["target"].tp == 1
+
+
+def test_complex_array_confidence_rejected():
+    truth, preds = populations(pd.Series([np.array(0.75 + 0.5j), 1.0], dtype=object))
+    with pytest.raises(ValueError, match="confidence"):
+        dm.prepare_evaluation(truth, preds, images=["sample"])
+
+
+def test_arrow_timestamp_confidence_rejected():
+    pa = pytest.importorskip("pyarrow")
+    truth, preds = populations(pd.Series([0, 1], dtype=pd.ArrowDtype(pa.timestamp("ns", tz="UTC"))))
+    with pytest.raises(ValueError, match="confidence"):
+        dm.prepare_evaluation(truth, preds, images=["sample"])
+
+
+def test_assigning_match_confidence_preserves_float32_at_cutoff_and_calibration():
+    from digital_metrics.scoring import (
+        find_best_confidences,
+        find_best_global_confidence,
+        slice_by_conf,
+    )
+
+    match = dm.PredictMatch(
+        pred_label="target", gt_label="target", pred_index=0, gt_index=0, confidence=1.0
+    )
+    match.confidence = 0.7
+    matches = {"target": [match]}
+    rounded = float(np.float32(0.7))
+    assert find_best_confidences(matches, ["target"]) == {"target": rounded}
+    assert find_best_global_confidence(matches, ["target"]) == rounded
+    assert [r.type for r in slice_by_conf(matches, ["target"], {"target": 0.7})["target"]] == ["FN"]
+    with pytest.raises(ValueError, match="confidence"):
+        match.confidence = np.inf
+    assert match.confidence == rounded
