@@ -3,6 +3,212 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.11.0 (2026-12-02)
+
+### Build System
+
+- require Python 3.12
+
+  Raise requires-python to >=3.12, list Python 3.12, 3.13 and 3.14, and make the local gate run on the minimum with .python-version and mypy python_version. Raise the numpy, pandas, scipy, scikit-learn, matplotlib and pydantic floors to the lowest versions that ship wheels for Python 3.12.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`036ef7d`)
+  **Breaking change:** Python 3.11 is no longer supported; the minimum versions of numpy (1.26.0), pandas (2.1.1), scipy (1.11.2), scikit-learn (1.3.1), matplotlib (3.7.3) and pydantic (2.0.2) are higher.
+
+
+### Chores
+
+- **hooks**: scope checks and make releases explicit
+
+  (cherry picked from commit de3b1e56f25e182de83dbbe931b237bd5d374dac)
+
+  Only the hook scoping and the contributor verification notes are applied here. This repository keeps its automatic release workflow, so the changes that made releases an explicit local command are left out. (`61a4ec3`)
+
+- **tooling**: configure prek and portable verification policies
+
+  (cherry picked from commit 0b394c33fc2d5635f8d981808ab03cdfb3bb2022) (`55274e4`)
+
+
+### Code Style
+
+- apply Ruff formatting
+
+  (cherry picked from commit cc4c46ff6d5b383c2c3858bd1e6667fe63fadc59)
+
+  Reproduced by running `ruff format .` on this repository's tree, which also covers the modules added after v0.7.0. (`37d7489`)
+
+
+### Documentation
+
+- align agent instructions with this repository's contracts and workflow
+
+  The cherry-picked AGENTS.md and DOCS.md described the fork at 0.7.0. Name the canonical repository, document the automatic release on merge, add the modules and exports from 0.8.0-0.10.0 and the float32 confidence contract, and point the history note at the commit that still holds the uncompressed documents.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`e759a6a`)
+
+- move issue tracking to GitHub (BuckanovNikita/digital-metrics#6)
+
+  (cherry picked from commit f15d3f9caa6544054e0371ca779c91031e692d90) (`2beca3a`)
+
+- compress agent instructions and docs into AGENTS.md and DOCS.md (SIP-159) (BuckanovNikita/digital-metrics#2) (`4af7500`)
+
+- compress agent instructions and docs into AGENTS.md and DOCS.md
+
+  Fold fork-only agent, tracker, development and infrastructure docs into AGENTS.md and DOCS.md, drop the fork-added hook verification section of docs/local-release.md and repoint one code comment (SIP-159).
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4mbyqn8ycwqe5z2khR (`4af7500`)
+
+- restore the upstream-owned local release guide
+
+  docs/local-release.md exists in the upstream tree, so the fork rule for this task leaves it untouched. Refs SIP-159.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4mbyqn8ycwqe5z2khR
+
+  ---------
+
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com> (cherry picked from commit d6d43fbdbfd4d34e56442e3f3fe24cd60d3098c1) (`4af7500`)
+
+- **workflow**: adopt Linear and human-merged GitHub PRs (SIP-106) (BuckanovNikita/digital-metrics#1) (`df6b1e1`)
+
+- **workflow**: adopt Linear and human-merged GitHub PRs (SIP-106)
+
+  Add the base tracker guidance: Linear team SIP, project digital-metrics, owns planning and status; GitHub PRs own review and delivery; agents push task branches and open PRs, humans merge. Point AGENTS.md at the guidance.
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4jmsMbXU7kn5iQCfD7 (`df6b1e1`)
+
+- **workflow**: close the independent review's findings (SIP-106)
+
+  Restore the rule that lets dependent tickets share a branch, let work that changes no files complete, name who moves a merged issue to Done, list the Triage state, map the category roles to the team's existing labels, and use the heading the setup skill looks for.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4jmsMbXU7kn5iQCfD7 (`df6b1e1`)
+
+- **workflow**: close the second review's findings (SIP-106)
+
+  Name the release procedure as the exception to the rule about main, and require a Conventional Commit PR title because releases are computed from commit subjects.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4jmsMbXU7kn5iQCfD7
+
+  ---------
+
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com> (cherry picked from commit 2a3bd545bd69095c5cc9c63adb55176c1a0fab51) (`df6b1e1`)
+
+- update host access rule in infrastructure migration notice
+
+  Wildcard name lookup was probed and dropped. A project reaches its own services with kubectl port-forward; only the dedicated services have host names.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4i97z2TUYhvraSHe4J (cherry picked from commit 25691bddfe78a94609502ec332fc296196888188) (`e11952c`)
+
+- add infrastructure migration notice
+
+  The shared k8s-infra development stands are being removed. This file records what stops working here and the one-time migration this repository must do; it is deleted once the migration is complete.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4i97z2TUYhvraSHe4J (cherry picked from commit 59db294d3beb357b40a91d337b2d9f0db64658d7) (`29b6cbe`)
+
+- **agents**: drop trailing blank line in metric internals
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4itbtKDne2BEZLVEAw (cherry picked from commit 676c4d6166356499bac0f1a66557ca0319888cab) (`9b77696`)
+
+- **agents**: refactor agent instructions and skills to current best practices
+
+  Restructure AGENTS.md/CLAUDE.md and authored project skills per the agent-instructions-20261104 rollout: third-person what+when skill descriptions, key instructions first, progressive disclosure, no duplicated personal-host policy, dated facts labelled as history. Every normative rule is traced in agent-skills docs/plans/agent-instructions-refactor-20261104/units/.
+
+  Staged only; applied later by the hash-locked rollout.
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4itbtKDne2BEZLVEAw (cherry picked from commit 3f33c3f0fd43187d2d2170ff050099ac7ba359e0) (`3c831ec`)
+
+- **agents**: refactor agent instructions and skills to current best practices
+
+  Restructure AGENTS.md/CLAUDE.md and authored project skills per the agent-instructions-20261104 rollout: third-person what+when skill descriptions, key instructions first, progressive disclosure, no duplicated personal-host policy, dated facts labelled as history. Every normative rule is traced in agent-skills docs/plans/agent-instructions-refactor-20261104/units/.
+
+  Staged only; applied later by the hash-locked rollout.
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+  Claude-Session: https://claude.ai/code/session_016WEx4itbtKDne2BEZLVEAw (cherry picked from commit 09447d075cc15e25cf8ce40d8681f57377950103) (`48e7049`)
+
+
+### Refactoring
+
+- use Python 3.12 type statements and drop postponed annotations
+
+  Private aliases become type statements; public Literal aliases stay plain assignments so typing.get_args keeps working on them. Remove the remaining from __future__ import annotations lines.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`0b28a7c`)
+
+- drop duplicated code, no-op casts and tooling tests from 0.6.0–0.7.0 (BuckanovNikita/digital-metrics#7) (BuckanovNikita/digital-metrics#8) (`c7d07d2`)
+
+- drop duplicated backend counting passes and validation boilerplate
+
+  - compute_*_metrics matched thresholded predictions three times (raw_prf1,
+  raw_counts, complete_counts); complete_counts alone now attaches counts.
+- calibrate_raw reuses _DictionaryCounts instead of a copy of its bookkeeping.
+- Remove curve-reading helpers left unreferenced since 0.6.1 and their tests.
+- validate_predictions replaces the dummy ground-truth frame; one helper
+  normalizes frames with an optional image scope; AP kernel no longer
+  re-validates inputs its public entry points already checked.
+- Shared option/unit-interval validators replace repeated literals; drop
+  no-op numeric casts.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`c7d07d2`)
+
+- share reporting names, Wilson interval and mask helpers
+
+  - One artifact-name table and CI metric tuple serve get_dashboards and
+  render_evaluation; Metrics.wilson_interval replaces three copies of the
+  counts_observed/NaN interval branch; validate_confidence_level replaces a
+  throwaway interval call used only for its argument check.
+- Evaluation validates its inputs once instead of copying them first, looks
+  up inference image paths with one groupby instead of a scan per path, and
+  no longer repeats split/frame validation already done by its caller.
+- compute_kappa rasterizes both box sets through one helper; drop index and
+  count casts that were no-ops.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`c7d07d2`)
+
+- keep threshold and artifact-key checks byte-compatible
+
+  Restore the numpy finiteness predicate for backend thresholds and check unknown artifact keys before building paths, so out-of-contract inputs fail exactly as before; make the shared Wilson helper private.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+  ---------
+
+  Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com> (cherry picked from commit f6d19c2cc0d278db3566be6e96a0f8796c9fb736)
+
+  Re-derived on this repository's code, which validates and converts confidence to float32 in one step: the prediction-only validator returns those scores, and the AP kernel keeps validating its inputs, so that part of the original change is left out. (`c7d07d2`)
+
+
+### Testing
+
+- drop cases that check type-guaranteed inputs or test helpers
+
+  Remove cases passing strings outside Literal aliases, assertions on annotated return types, the test of the boundary test's own helper and the Markdown link check; the runtime guards and the library-boundary test stay.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`c7d07d2`)
+
+- remove the release-helper suite that exercised external tools
+
+  tests/test_local_release.py drove git, uv, Python Semantic Release and prek through scripts/local_release.py and covered no product code. Drop it with its only-used dev dependency (pyyaml) and update the agent instructions; prek stays because local_release.py calls it at runtime.
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`c7d07d2`)
+
 ## v0.10.0 (2026-12-02)
 
 ### Bug Fixes
