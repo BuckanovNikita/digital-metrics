@@ -46,6 +46,7 @@ jobs:
       - name: Start the PyPI upload for a new release tag
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after"
           tags=$(comm -13 "$RUNNER_TEMP/tags-before" "$RUNNER_TEMP/tags-after" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
