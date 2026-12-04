@@ -1,18 +1,21 @@
 [project]
 name = "digital-metrics"
 version = "0.11.0"
+dynamic = ["readme"]
 description = "Object detection evaluation library: precision, recall, mAP50/75/50-95, F1, Cohen's kappa, confidence intervals."
-readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
-authors = [{ name = "Wasil Kas", email = "wasilkas54@gmail.com" }]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Wasil Kas" }]
 keywords = ["object-detection", "metrics", "mAP", "precision", "recall", "evaluation"]
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
@@ -44,13 +47,38 @@ clearml = ["clearml>=1.13"]
 [project.urls]
 Homepage = "https://github.com/sv-vibe/digital-metrics"
 Repository = "https://github.com/sv-vibe/digital-metrics"
+Issues = "https://github.com/sv-vibe/digital-metrics/issues"
+Changelog = "https://github.com/sv-vibe/digital-metrics/blob/main/CHANGELOG.md"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
+
+# README.md is written for GitHub. PyPI serves the same text from pypi.org, where a
+# relative link leads nowhere, so the build points each relative link at the release tag.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|mailto:|#)([^)\s]+)\)'
+replacement = '](https://github.com/sv-vibe/digital-metrics/blob/v$HFPR_VERSION/\1)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/digital_metrics"]
+
+# Without an explicit list hatchling sweeps every file that git does not ignore, so
+# tests, docs, scripts and uv.lock would ship inside every sdist. The leading slash
+# anchors a pattern at the repository root.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/digital_metrics",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
