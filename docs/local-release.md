@@ -1,6 +1,7 @@
 # Semantic releases
 
-A merged pull request into `main` triggers the GitHub Actions release workflow.
+A push to `main` triggers the GitHub Actions release workflow. A merged pull
+request reaches `main` as a push, and so does any other commit sent there.
 The job checks out the current `main` with its full history and tags. It runs
 Python Semantic Release 10.7.0 in an isolated uv environment. Conventional
 Commits since the last reachable release tag determine the next version.
@@ -55,7 +56,7 @@ Unrelated untracked files are retained and excluded from the release commit.
 
 ## Automatic changelog
 
-The merged-PR job owns the tracked `CHANGELOG.md`. It generates the file from
+The release job owns the tracked `CHANGELOG.md`. It generates the file from
 committed history using [the template](../templates/CHANGELOG.md.j2). The
 template shows pending commits under `Unreleased`, groups released commits by
 version and category, and excludes generated release commits. The curated notes
