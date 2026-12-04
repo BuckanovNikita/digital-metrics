@@ -109,4 +109,8 @@ After a pull request merges into `main`, or after any other push to `main`, GitH
 the Conventional Commits and updates the package version, the root entry in `uv.lock` and the
 changelog when a bump is due. It pushes the release commit and its annotated `vX.Y.Z` tag together.
 
-See the [release guide](docs/local-release.md) for bump rules and local rehearsal.
+The release job then starts a second workflow that uploads the new tag to PyPI with Trusted
+Publishing; no PyPI token is stored.
+
+See the [release guide](docs/local-release.md) for bump rules, local rehearsal and recovery of a
+failed upload.

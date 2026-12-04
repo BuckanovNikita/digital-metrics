@@ -53,7 +53,8 @@ Scripts: `eval.py` (end-to-end on fixtures), `eval_identity.py` (preds == GT -> 
 `compare_ultralytics_prf1.py`, `profile_backends.py` (`--calibrated`, `--gt/--preds/--only`),
 `plot_prf1_vs_map.py` (gitignored PNGs), `create_review_examples.py` (synthetic fixtures and
 `docs/prf1_operating_points.svg`), `quickstart_from_weights.py` (needs the ultralytics extra),
-`local_release.py` and `publish_release.py` (release helpers run by the release workflow).
+`local_release.py` and `publish_release.py` (release helpers run by the release workflow),
+`check_wheel.sh` (installs the built wheel without extras and checks it; run by the PyPI workflow).
 
 ## Domain terms
 
@@ -188,7 +189,8 @@ All must exist after any refactor; keyword-only after `iou_threshold` (`Evaluati
   rehearsal in a disposable clone, attempt state is `digital-metrics-release.json` under the Git
   directory and a shared `digital-metrics-release.lock` directory serialises worktrees; inspect
   `owner.json` and confirm the process stopped before removing a stale lock. Details:
-  [docs/local-release.md](docs/local-release.md).
+  [docs/local-release.md](docs/local-release.md). The job then starts `.github/workflows/pypi.yml` for
+  the new tag, which uploads it to PyPI; see [Upload to PyPI](docs/local-release.md#upload-to-pypi).
 - **Live ClearML**: deploy this project's own ClearML into its own namespace (prefix such as
   `digital-metrics-it-<id>`, never a protected name), with a `ResourceQuota`, `LimitRange`, default
   storage class and teardown; reach it by `kubectl port-forward`. Namespaces are deleted 48 hours
