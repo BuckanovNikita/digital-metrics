@@ -3,6 +3,69 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.12.0 (2026-12-04)
+
+### Build System
+
+- check the built wheel before upload
+
+  scripts/check_wheel.sh builds the sdist and the wheel built from it (or takes a single wheel from a directory), installs the wheel without extras on the lowest and the highest supported Python, runs uv pip check, imports every module, runs one evaluation with a hand-computed result and an Excel dashboard, and asserts the PyPI metadata: name, licence file, no e-mail, no relative link, mermaid fence or GitHub-page image in the description, no direct reference.
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`28671a1`)
+
+
+### Continuous Integration
+
+- set GH_REPO for the PyPI dispatch step
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`434d63b`)
+
+- upload each release to PyPI
+
+  pypi.yml builds the tag, accepts only a release commit on main, checks the files with twine and scripts/check_wheel.sh, and uploads them in a separate job that holds only id-token: write and uses Trusted Publishing. The release job starts it with workflow_dispatch for a tag that appeared at HEAD during the run and exists on the remote, because a tag pushed with GITHUB_TOKEN starts no workflow.
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`e31d61c`)
+
+- **release**: trigger the release on push to main
+
+  GitHub blocks pull_request_target on public repositories unless an Actions policy allows it, so the release starts on a push to main, the way a merged pull request arrives. The job no longer needs the merged condition and uses one constant concurrency group. The documentation says that any push to main starts the release.
+
+  Refs #41
+
+  Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com> (`3f3ef6a`)
+
+
+### Documentation
+
+- say a re-run uses the workflow file of the original run
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`0320e92`)
+
+- record how a release reaches PyPI
+
+  Describe the upload workflow, that no PyPI token is stored, how the release job finds the tag to upload, and the recovery steps. Add the contributor rule to run scripts/check_wheel.sh after changing the README, the packaging tables or the script.
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`668a627`)
+
+- point repository references at sv-vibe/digital-metrics
+
+  The repository moved from Wasilkas to the sv-vibe organization on 2026-12-04. Install commands, clone commands, the agent delivery rules and the package metadata URLs still named the old location, which now works only through GitHub's transfer redirects.
+
+  The generated CHANGELOG.md, the curated release history and the authors field are left unchanged.
+
+  Refs #43
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com> (`26889ac`)
+
+
+### Features
+
+- make digital-metrics installable from PyPI
+
+  Add the MIT LICENSE and declare it with a PEP 639 expression, drop the licence classifier and the author e-mail, add project URLs and classifiers, build the PyPI description from README.md with hatch-fancy-pypi-readme so relative links point at the release tag, and limit the sdist to the package, README, changelog and pyproject.toml. Install instructions name the PyPI package instead of a Git URL.
+
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (`cb93e0e`)
+
 ## v0.11.0 (2026-12-02)
 
 ### Build System
