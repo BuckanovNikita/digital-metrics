@@ -35,7 +35,8 @@ Recovery:
 - A failed `upload` job: "Re-run failed jobs" in Actions uploads the same files while the 7-day
   artifact exists.
 - No PyPI run appeared for a new tag, or `pypi.yml` had a defect fixed on `main` (a re-run uses
-  the file from the tagged commit): `gh workflow run pypi.yml --ref main -f tag=vX.Y.Z`.
+  the workflow file of the original run, so it does not pick up the fix):
+  `gh workflow run pypi.yml --ref main -f tag=vX.Y.Z`.
 - PyPI never accepts other bytes under an uploaded file name, nor the name of a deleted file. Yank a
   bad upload and fix it in the next release.
 - The build uses the tagged commit's package, README and `scripts/check_wheel.sh`. If a check fails
