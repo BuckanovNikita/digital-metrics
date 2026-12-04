@@ -14,7 +14,35 @@ both remote object IDs. Branch and tag rules must permit the release identity
 to update both refs. If `main` moves or the tag already exists, inspect the
 remote refs and rerun the job from Actions. Each rerun starts from the current
 tip. After a successful publication, rerunning prints the no-version result
-when no further bump is due. Git URL installations can select the published tag.
+when no further bump is due. The tag `vX.Y.Z` is also the version on PyPI.
+
+## Upload to PyPI
+
+The release job starts `.github/workflows/pypi.yml` with `workflow_dispatch` for the tag it just
+pushed, because a tag pushed with `GITHUB_TOKEN` starts no workflow. The job finds the tag by
+comparing the tags at `HEAD` before and after the release step and dispatches only for a new
+`vX.Y.Z` tag that the remote has. A run that releases nothing dispatches nothing.
+The `build` job checks out the tag and accepts it only if it is `chore(release): X.Y.Z` on `main`
+and `pyproject.toml` has `version = "X.Y.Z"`. It builds the sdist and the wheel, runs
+`twine check --strict` and `scripts/check_wheel.sh`, then hands the files to the `upload` job. That job
+runs no repository code, holds only `id-token: write` in the `pypi` environment and uploads
+through PyPI Trusted Publishing, so no token is stored. The publisher on PyPI pins the file name
+`pypi.yml` and the environment name `pypi`; change the publisher before renaming either, the
+repository or the organization.
+
+Recovery:
+
+- A failed `upload` job: "Re-run failed jobs" in Actions uploads the same files while the 7-day
+  artifact exists.
+- No PyPI run appeared for a new tag, or `pypi.yml` had a defect fixed on `main` (a re-run uses
+  the workflow file of the original run, so it does not pick up the fix):
+  `gh workflow run pypi.yml --ref main -f tag=vX.Y.Z`.
+- PyPI never accepts other bytes under an uploaded file name, nor the name of a deleted file. Yank a
+  bad upload and fix it in the next release.
+- The build uses the tagged commit's package, README and `scripts/check_wheel.sh`. If a check fails
+  there, that version stays off PyPI and the fix ships in the next release. Run
+  `bash scripts/check_wheel.sh` after changing `README.md`, the packaging tables of `pyproject.toml`
+  or the script itself.
 
 ## Optional local rehearsal
 

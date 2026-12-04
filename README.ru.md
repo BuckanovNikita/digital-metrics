@@ -12,9 +12,9 @@ recall, F1, mAP50 / mAP75 / mAP50-95, каппа Коэна, доверител�
 ## Установка
 
 ```bash
-uv pip install git+https://github.com/sv-vibe/digital-metrics
+uv pip install digital-metrics
 # или
-pip install git+https://github.com/sv-vibe/digital-metrics
+pip install digital-metrics
 ```
 
 Требуется Python 3.12+. Базовая установка не тянет `torch`. Опциональные extras
@@ -22,9 +22,9 @@ pip install git+https://github.com/sv-vibe/digital-metrics
 экспериментов `clearml`:
 
 ```bash
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[clearml]      @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[ultralytics]"
+uv pip install "digital-metrics[torchmetrics]"
+uv pip install "digital-metrics[clearml]"
 ```
 
 `clearml` не требует `torch`; оба бэкенда метрик тянут `torch`.
@@ -113,5 +113,8 @@ GitHub Actions анализирует Conventional Commits.
 Если требуется релиз, обновляются версия пакета, запись проекта в `uv.lock`
 и журнал изменений. Релизный коммит и аннотированный тег `vX.Y.Z` отправляются вместе.
 
-Правила повышения версии и порядок локальной проверки описаны
-в [руководстве по релизам](docs/local-release.md).
+Затем релизная задача запускает второй workflow: он собирает wheel и sdist из нового тега и
+загружает их на PyPI через Trusted Publishing, токен PyPI нигде не хранится.
+
+Правила повышения версии, локальная проверка и что делать, если загрузка на PyPI не прошла,
+описаны в [руководстве по релизам](docs/local-release.md).

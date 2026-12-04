@@ -3,7 +3,8 @@ name: Semantic release
 on:
   # A merged pull request reaches main as a push. GitHub blocks pull_request_target on
   # public repositories unless an Actions policy allows it, so the release does not use it.
-  # The release commit is pushed with GITHUB_TOKEN, which starts no further run.
+  # The release commit and tag are pushed with GITHUB_TOKEN, which starts no further run, so the
+  # job starts the PyPI upload itself with workflow_dispatch, the one event GITHUB_TOKEN may cause.
   push:
     branches: [main]
 
@@ -21,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write  # Start pypi.yml for the tag this run created.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -35,5 +37,24 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Record the tags at the tip of main
+        run: git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-before"
       - name: Generate changelog and publish version commit and tag
         run: uv run --isolated --no-project --python 3.12 --with 'python-semantic-release==10.7.0' python scripts/publish_release.py
+      # A release leaves its tag on the new HEAD, so a run that released nothing finds no new tag.
+      # A tag counts only when the remote has it. The step above fails the job if the push fails.
+      - name: Start the PyPI upload for a new release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git tag --points-at HEAD | sort > "$RUNNER_TEMP/tags-after"
+          tags=$(comm -13 "$RUNNER_TEMP/tags-before" "$RUNNER_TEMP/tags-after" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [ -z "$tags" ]; then
+            echo "No new release tag; nothing to upload"
+            exit 0
+          fi
+          test "$(wc -l <<< "$tags")" -eq 1
+          tag=$tags
+          test -n "$(git ls-remote --tags origin "refs/tags/$tag")"
+          gh workflow run pypi.yml --ref main -f tag="$tag"

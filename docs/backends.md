@@ -44,8 +44,8 @@ uv sync --extra ultralytics
 uv sync --extra torchmetrics
 
 # or directly
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[ultralytics]"
+uv pip install "digital-metrics[torchmetrics]"
 ```
 
 Calling a backend without its extra raises `ImportError` with an install hint; an

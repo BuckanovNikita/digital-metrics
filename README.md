@@ -12,9 +12,9 @@ Outputs `Metrics` objects, a confusion matrix, Excel dashboards, and CI plots.
 ## Installation
 
 ```bash
-uv pip install git+https://github.com/sv-vibe/digital-metrics
+uv pip install digital-metrics
 # or
-pip install git+https://github.com/sv-vibe/digital-metrics
+pip install digital-metrics
 ```
 
 Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
@@ -22,9 +22,9 @@ Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
 experiment-tracking layer:
 
 ```bash
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[clearml]      @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[ultralytics]"
+uv pip install "digital-metrics[torchmetrics]"
+uv pip install "digital-metrics[clearml]"
 ```
 
 `clearml` is `torch`-free; the two backends each pull in `torch`.
@@ -109,4 +109,8 @@ After a pull request merges into `main`, or after any other push to `main`, GitH
 the Conventional Commits and updates the package version, the root entry in `uv.lock` and the
 changelog when a bump is due. It pushes the release commit and its annotated `vX.Y.Z` tag together.
 
-See the [release guide](docs/local-release.md) for bump rules and local rehearsal.
+The release job then starts a second workflow that uploads the new tag to PyPI with Trusted
+Publishing; no PyPI token is stored.
+
+See the [release guide](docs/local-release.md) for bump rules, local rehearsal and recovery of a
+failed upload.

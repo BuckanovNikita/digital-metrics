@@ -44,8 +44,8 @@ uv sync --extra ultralytics
 uv sync --extra torchmetrics
 
 # или напрямую
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[ultralytics]"
+uv pip install "digital-metrics[torchmetrics]"
 ```
 
 Вызов бэкенда без установленного extra поднимает `ImportError` с подсказкой по
