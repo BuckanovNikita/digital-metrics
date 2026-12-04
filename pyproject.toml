@@ -42,8 +42,8 @@ torchmetrics = ["torchmetrics[detection]>=1.3.1"]
 clearml = ["clearml>=1.13"]
 
 [project.urls]
-Homepage = "https://github.com/Wasilkas/digital-metrics"
-Repository = "https://github.com/Wasilkas/digital-metrics"
+Homepage = "https://github.com/sv-vibe/digital-metrics"
+Repository = "https://github.com/sv-vibe/digital-metrics"
 
 [build-system]
 requires = ["hatchling"]
