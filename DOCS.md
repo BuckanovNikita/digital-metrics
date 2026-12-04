@@ -183,11 +183,12 @@ All must exist after any refactor; keyword-only after `iou_threshold` (`Evaluati
 - **Local evaluation**: `uv run python scripts/eval.py` loads `fixtures/ground_truths_all.csv` and
   `fixtures/predicts_all.csv`, preprocesses (conf 0.1, containment 0.9, NMS IoU 0.6), calibrates on
   `val`, evaluates `test` at IoU 0.3 with `greedy`/`continuous`, and rewrites `fixtures/eval_*`.
-- **Release**: `.github/workflows/release.yml` runs `scripts/publish_release.py` after a PR merges
-  into `main`; a failed run is re-run from Actions. For a local rehearsal in a disposable clone,
-  attempt state is `digital-metrics-release.json` under the Git directory and a shared
-  `digital-metrics-release.lock` directory serialises worktrees; inspect `owner.json` and confirm the
-  process stopped before removing a stale lock. Details: [docs/local-release.md](docs/local-release.md).
+- **Release**: `.github/workflows/release.yml` runs `scripts/publish_release.py` on every push
+  to `main`, which is how a merged PR arrives; a failed run is re-run from Actions. For a local
+  rehearsal in a disposable clone, attempt state is `digital-metrics-release.json` under the Git
+  directory and a shared `digital-metrics-release.lock` directory serialises worktrees; inspect
+  `owner.json` and confirm the process stopped before removing a stale lock. Details:
+  [docs/local-release.md](docs/local-release.md).
 - **Live ClearML**: deploy this project's own ClearML into its own namespace (prefix such as
   `digital-metrics-it-<id>`, never a protected name), with a `ResourceQuota`, `LimitRange`, default
   storage class and teardown; reach it by `kubectl port-forward`. Namespaces are deleted 48 hours

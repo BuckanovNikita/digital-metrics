@@ -1,28 +1,30 @@
 name: Semantic release
 
 on:
-  pull_request_target:
+  # A merged pull request reaches main as a push. GitHub blocks pull_request_target on
+  # public repositories unless an Actions policy allows it, so the release does not use it.
+  # The release commit is pushed with GITHUB_TOKEN, which starts no further run.
+  push:
     branches: [main]
-    types: [closed]
 
 permissions:
   contents: read
 
 concurrency:
-  # Keep unmerged PR closures out of the pending release queue.
-  group: ${{ github.event.pull_request.merged && 'release-main' || format('release-skip-{0}', github.run_id) }}
+  # One release at a time. A newer queued run may replace an older pending one; that is safe
+  # because every run checks out the current tip of main, not the commit that triggered it.
+  group: release-main
   cancel-in-progress: false
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: main  # Run only code from the merged base branch.
+          ref: main  # Release the current tip of main, not the commit that started the run.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
