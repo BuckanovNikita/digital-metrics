@@ -9,7 +9,7 @@ sits on top of `Evaluation`; the core evaluation code knows nothing about ClearM
 and `clearml` is an optional, `torch`-free extra imported lazily.
 
 ```bash
-uv pip install "digital-metrics[clearml] @ git+https://github.com/Wasilkas/digital-metrics"
+uv pip install "digital-metrics[clearml] @ git+https://github.com/sv-vibe/digital-metrics"
 ```
 
 ```python

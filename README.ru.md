@@ -12,9 +12,9 @@ recall, F1, mAP50 / mAP75 / mAP50-95, каппа Коэна, доверител�
 ## Установка
 
 ```bash
-uv pip install git+https://github.com/Wasilkas/digital-metrics
+uv pip install git+https://github.com/sv-vibe/digital-metrics
 # или
-pip install git+https://github.com/Wasilkas/digital-metrics
+pip install git+https://github.com/sv-vibe/digital-metrics
 ```
 
 Требуется Python 3.12+. Базовая установка не тянет `torch`. Опциональные extras
@@ -22,9 +22,9 @@ pip install git+https://github.com/Wasilkas/digital-metrics
 экспериментов `clearml`:
 
 ```bash
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[clearml]      @ git+https://github.com/Wasilkas/digital-metrics"
+uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[clearml]      @ git+https://github.com/sv-vibe/digital-metrics"
 ```
 
 `clearml` не требует `torch`; оба бэкенда метрик тянут `torch`.
@@ -96,7 +96,7 @@ ev.get_dashboards(save_to_excel=True, path="dashboards")
 ## Разработка
 
 ```bash
-git clone https://github.com/Wasilkas/digital-metrics
+git clone https://github.com/sv-vibe/digital-metrics
 cd digital-metrics
 uv venv && uv sync
 

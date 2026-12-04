@@ -12,9 +12,9 @@ Outputs `Metrics` objects, a confusion matrix, Excel dashboards, and CI plots.
 ## Installation
 
 ```bash
-uv pip install git+https://github.com/Wasilkas/digital-metrics
+uv pip install git+https://github.com/sv-vibe/digital-metrics
 # or
-pip install git+https://github.com/Wasilkas/digital-metrics
+pip install git+https://github.com/sv-vibe/digital-metrics
 ```
 
 Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
@@ -22,9 +22,9 @@ Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
 experiment-tracking layer:
 
 ```bash
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[clearml]      @ git+https://github.com/Wasilkas/digital-metrics"
+uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[clearml]      @ git+https://github.com/sv-vibe/digital-metrics"
 ```
 
 `clearml` is `torch`-free; the two backends each pull in `torch`.
@@ -93,7 +93,7 @@ Full docs live in [docs/](docs/README.md).
 ## Development
 
 ```bash
-git clone https://github.com/Wasilkas/digital-metrics
+git clone https://github.com/sv-vibe/digital-metrics
 cd digital-metrics
 uv venv && uv sync
 

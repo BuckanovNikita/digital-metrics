@@ -9,7 +9,7 @@
 extra без `torch`, импортируемый лениво.
 
 ```bash
-uv pip install "digital-metrics[clearml] @ git+https://github.com/Wasilkas/digital-metrics"
+uv pip install "digital-metrics[clearml] @ git+https://github.com/sv-vibe/digital-metrics"
 ```
 
 ```python

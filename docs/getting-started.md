@@ -3,9 +3,9 @@
 # Getting started
 
 ```bash
-uv pip install git+https://github.com/Wasilkas/digital-metrics
+uv pip install git+https://github.com/sv-vibe/digital-metrics
 # or
-pip install git+https://github.com/Wasilkas/digital-metrics
+pip install git+https://github.com/sv-vibe/digital-metrics
 ```
 
 Requires Python 3.12+. The core install is `torch`-free. Optional extras add the
@@ -15,9 +15,9 @@ the `clearml` experiment-tracking layer (see
 [Experiment tracking (ClearML)](tracking.md)):
 
 ```bash
-uv pip install "digital-metrics[ultralytics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/Wasilkas/digital-metrics"
-uv pip install "digital-metrics[clearml]      @ git+https://github.com/Wasilkas/digital-metrics"
+uv pip install "digital-metrics[ultralytics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[torchmetrics] @ git+https://github.com/sv-vibe/digital-metrics"
+uv pip install "digital-metrics[clearml]      @ git+https://github.com/sv-vibe/digital-metrics"
 ```
 
 `clearml` is `torch`-free; the two backends each pull in `torch`.

@@ -3,7 +3,7 @@
 Object detection evaluation library. Computes per-class precision, recall, F1, mAP50/75/50-95,
 Cohen's kappa and Wilson confidence intervals from pandas DataFrames of ground truth and
 predictions. Outputs `Metrics` objects, a confusion matrix, Excel dashboards and CI plots.
-The canonical repository is `Wasilkas/digital-metrics` on GitHub.
+The canonical repository is `sv-vibe/digital-metrics` on GitHub.
 Read [DOCS.md](DOCS.md) for architecture, metric internals, the public API contract and operations.
 
 ## Layout
@@ -114,11 +114,11 @@ uv build                                                        # wheel/sdist (r
 
 ## Release and delivery
 
-- Work items live in GitHub Issues in `Wasilkas/digital-metrics`; search open and closed issues before creating one. This repository and its issues are public.
+- Work items live in GitHub Issues in `sv-vibe/digital-metrics`; search open and closed issues before creating one. This repository and its issues are public.
 - One task branch and one PR per cohesive change; name the issue in the branch and PR title. The PR
   title is a Conventional Commit subject, e.g. `feat(scope): add X (#123)`.
 - Open PRs against `main` of the canonical repository:
-  `gh pr create --repo Wasilkas/digital-metrics --base main`.
+  `gh pr create --repo sv-vibe/digital-metrics --base main`.
 - Agents push task branches and open PRs; humans merge. Never push `main` or merge into it locally.
 - Apply exactly one open stage: `stage: Triage`, `stage: Backlog`, `stage: Todo`, `stage: In Progress`, or `stage: In Review`. Set `stage: In Progress` when starting and `stage: In Review` when the checks pass; record the
   checks actually run. Close as completed only after the PR is merged and acceptance criteria hold.
