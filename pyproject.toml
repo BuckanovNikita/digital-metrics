@@ -115,7 +115,7 @@ dev = [
     "pandas-stubs>=3.0.3.260530",
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
-    "prek==0.5.10",
+    "prek==0.6.0",
     "python-semantic-release>=10.5,<11",
     "ruff>=0.15.16",
 ]
