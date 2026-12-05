@@ -3,6 +3,28 @@
 Generated from Conventional Commits. Curated notes through 0.5.3 are preserved
 in `docs/changelog-history.md`.
 
+## v0.12.1 (2026-12-05)
+
+### Bug Fixes
+
+- correct a stale module path in a docstring
+
+  Bypass proof for the deploy-key release. (`dedce5e`)
+
+
+### Continuous Integration
+
+- push the release with the deploy key and add dependabot
+
+  Deploy-key release, Dependabot. (`90dd05e`)
+
+
+### Documentation
+
+- describe the tag push that starts pypi.yml
+
+  Documentation only. (`e1fe421`)
+
 ## v0.12.0 (2026-12-04)
 
 ### Build System
