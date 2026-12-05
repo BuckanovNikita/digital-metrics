@@ -189,7 +189,7 @@ All must exist after any refactor; keyword-only after `iou_threshold` (`Evaluati
   rehearsal in a disposable clone, attempt state is `digital-metrics-release.json` under the Git
   directory and a shared `digital-metrics-release.lock` directory serialises worktrees; inspect
   `owner.json` and confirm the process stopped before removing a stale lock. Details:
-  [docs/local-release.md](docs/local-release.md). The job then starts `.github/workflows/pypi.yml` for
+  [docs/local-release.md](docs/local-release.md). The tag it pushes with the deploy key starts `.github/workflows/pypi.yml` for
   the new tag, which uploads it to PyPI; see [Upload to PyPI](docs/local-release.md#upload-to-pypi).
 - **Live ClearML**: deploy this project's own ClearML into its own namespace (prefix such as
   `digital-metrics-it-<id>`, never a protected name), with a `ResourceQuota`, `LimitRange`, default

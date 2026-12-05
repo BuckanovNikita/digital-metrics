@@ -135,7 +135,7 @@ uv build                                                        # wheel/sdist (r
   commits `chore(release): X.Y.Z` and pushes it with the tag `vX.Y.Z`. The commit types in a PR
   therefore decide whether merging it cuts a version. Agents never run a release or push a
   release commit or tag. Workflow, rehearsal and recovery: [docs/local-release.md](docs/local-release.md).
-- The release job then starts `pypi.yml` for the new tag, which uploads the wheel and sdist to PyPI
+- The tag pushed by the deploy key starts `pypi.yml`, which uploads the wheel and sdist to PyPI
   through Trusted Publishing; no PyPI token is stored anywhere. Recovery is in
   [docs/local-release.md](docs/local-release.md#upload-to-pypi).
 - `CHANGELOG.md` is generated; edit curated history through 0.5.3 in `docs/changelog-history.md`,
