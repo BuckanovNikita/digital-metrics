@@ -8,7 +8,7 @@ Commits since the last reachable release tag determine the next version.
 When a bump is due, the job regenerates `CHANGELOG.md` and updates the package
 version in `pyproject.toml` and the root record in `uv.lock`.
 
-The workflow uses the repository's `GITHUB_TOKEN` with `contents: write`.
+The workflow pushes with the write deploy key in the `RELEASE_DEPLOY_KEY` secret, which `main`'s ruleset lets bypass pull requests.
 It publishes the release commit and annotated tag atomically, then confirms
 both remote object IDs. Branch and tag rules must permit the release identity
 to update both refs. If `main` moves or the tag already exists, inspect the
@@ -18,10 +18,9 @@ when no further bump is due. The tag `vX.Y.Z` is also the version on PyPI.
 
 ## Upload to PyPI
 
-The release job starts `.github/workflows/pypi.yml` with `workflow_dispatch` for the tag it just
-pushed, because a tag pushed with `GITHUB_TOKEN` starts no workflow. The job finds the tag by
-comparing the tags at `HEAD` before and after the release step and dispatches only for a new
-`vX.Y.Z` tag that the remote has. A run that releases nothing dispatches nothing.
+The release job pushes the tag with a deploy key, so the tag push starts `.github/workflows/pypi.yml`
+by itself. The release commit's own push starts `release.yml` again, which stops at a
+`chore(release): ` tip.
 The `build` job checks out the tag and accepts it only if it is `chore(release): X.Y.Z` on `main`
 and `pyproject.toml` has `version = "X.Y.Z"`. It builds the sdist and the wheel, runs
 `twine check --strict` and `scripts/check_wheel.sh`, then hands the files to the `upload` job. That job
