@@ -4,7 +4,7 @@ The :class:`ConfidenceCalibrator` owns the logic for choosing per-class (or
 global, YOLO-style) confidence thresholds: in-sample optimisation from a set of
 match records, and out-of-sample calibration on a held-out split. It is a
 config-only collaborator — all DataFrames are passed in — so it stays pure and
-independently testable. :class:`~metrics.evaluation.Evaluation` builds one at
+independently testable. :class:`~digital_metrics.evaluation.Evaluation` builds one at
 construction and delegates to it.
 """
 
